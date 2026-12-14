@@ -158,6 +158,16 @@ export interface ClawBenchNative {
    * popup.
    */
   notifyFloatingActivity?(): void
+  /**
+   * Enable/disable the desktop crab pet (the always-on-top companion that
+   * replaced the desktop status capsule). Android keeps using the floating
+   * bubble methods above; only the Electron shell implements these.
+   */
+  setCrabPetEnabled?(enabled: boolean): void
+  /** Whether the desktop crab pet feature is on (not whether it is on screen). */
+  isCrabPetEnabled?(): boolean
+  /** Tell the desktop shell that session state changed, to refresh the pet. */
+  notifyPetActivity?(): void
   /** Enable/disable the Android 16 Live Updates status chip (Android; no-op on desktop). */
   setLiveUpdateEnabled(enabled: boolean): void
   /** Whether the system can currently promote Live Updates for this app (Android; false on desktop). */

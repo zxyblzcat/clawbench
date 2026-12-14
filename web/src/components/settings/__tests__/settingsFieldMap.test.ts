@@ -946,7 +946,7 @@ describe('settingsFieldMap', () => {
     expect(desktopNotify.map(i => i.key)).toEqual(['desktopNotification'])
 
     const desktopSystem = items.filter(i => i.sectionHeader === 'settings.items.desktopSystemSection')
-    expect(desktopSystem.map(i => i.key)).toEqual(['floatingStatusWindow', 'closeAction', 'liveUpdate'])
+    expect(desktopSystem.map(i => i.key)).toEqual(['floatingStatusWindow', 'desktopCrabPet', 'closeAction', 'liveUpdate'])
 
     // Every item must carry one of the three section headers, so no row can fall
     // into the header-less "其他" card at the bottom of the page.
@@ -1061,11 +1061,9 @@ describe('settingsFieldMap', () => {
   it('the floating-window row is app-only (both hosts implement it), the Live Updates chip is Android-only', () => {
     // These two rows live in the same card but are NOT the same platform:
     //
-    // - 桌面悬浮状态窗 is implemented by BOTH hosts. Android draws a bubble over
-    //   the launcher; the Electron shell draws an always-on-top capsule plus a
-    //   tray icon (`desktop/src/main/floating.ts`). Marking it `androidOnly` hid
-    //   the only switch that can turn the desktop feature on, and the tray's
-    //   own "turn off" then had no way back.
+    // - 桌面悬浮状态窗 is now Android-only in practice. The desktop shell replaced
+    //   its capsule with the always-on-top crab pet, so the shared row is hidden
+    //   in Electron (`hideInElectronApp`) while the Android bubble keeps it.
     // - 灵动岛 is genuinely Android-only: `setLiveUpdateEnabled` /
     //   `canPostPromotedNotifications` exist only on the Android bridge and the
     //   copy names Android 16 permissions. `appOnly` is `!isAppMode`, which the
@@ -1076,8 +1074,10 @@ describe('settingsFieldMap', () => {
 
     const floating = desktop.find(i => i.key === 'floatingStatusWindow')
     expect(floating, 'floatingStatusWindow must be in the desktop/system section').toBeDefined()
-    expect(floating!.appOnly, 'the floating window must render in the Electron shell').toBe(true)
-    expect(floating!.androidOnly, 'the floating window is not Android-only').toBeFalsy()
+    expect(floating!.hideInElectronApp, 'the shared capsule row is hidden in Electron').toBe(true)
+    const pet = desktop.find(i => i.key === 'desktopCrabPet')
+    expect(pet, 'desktopCrabPet must be in the desktop/system section').toBeDefined()
+    expect(pet!.hideInAndroidApp, 'the desktop pet is hidden on Android').toBe(true)
 
     const liveUpdate = desktop.find(i => i.key === 'liveUpdate')
     expect(liveUpdate, 'liveUpdate must be in the desktop/system section').toBeDefined()

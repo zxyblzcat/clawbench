@@ -318,6 +318,15 @@ function notifyFloatingActivity() {
     }
 }
 
+/** Refresh the desktop crab pet's counters when a session's state changes. */
+function notifyPetActivity() {
+    try {
+        getNative()?.notifyPetActivity?.()
+    } catch {
+        // Non-critical
+    }
+}
+
 const { isAppMode, isDesktopApp } = useAppMode()
 
 const reconnect = useReconnect({
@@ -652,7 +661,10 @@ function connect(opts?: { resumed?: boolean }) {
                 // above, but through a SEPARATE bridge call: showBrowserNotification
                 // is gated by the desktop-notification setting and by page focus,
                 // and the capsule must track the counters either way.
-                if (!msg.replayed) notifyFloatingActivity()
+                if (!msg.replayed) {
+                    notifyFloatingActivity()
+                    notifyPetActivity()
+                }
 
                 // Update last seen event cursor for offline recovery
                 // Only update for terminal-state events that are persisted server-side

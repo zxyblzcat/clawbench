@@ -173,6 +173,12 @@ export interface ItemSpec {
    * too. Used by features whose semantics do not apply to the mobile layout.
    */
   hideInAndroidApp?: boolean
+  /**
+   * Hide this item inside the Electron desktop shell (keep it in the browser and
+   * on Android). Used when a native companion supersedes a shared row here — e.g.
+   * the desktop crab pet replaces the floating status capsule on desktop only.
+   */
+  hideInElectronApp?: boolean
   /** For action items: navigate to this category sub-route ID on click */
   navigateTo?: string
   /**
@@ -532,10 +538,14 @@ export const categoryItems: Record<string, CategoryEntry[]> = {
     // The floating status window is `appOnly` for the same reason but the
     // opposite conclusion: BOTH hosts implement it — Android draws the bubble
     // over the launcher, the Electron shell draws an always-on-top capsule plus
-    // a tray icon (`desktop/src/main/floating.ts`). Marking it `androidOnly`
+    // a tray icon (`desktop/src/main/pet.ts`). Marking it `androidOnly`
     // left the desktop feature with no way to be switched on at all, and the
     // tray's "turn off" then had no way back.
-    { type: 'item', spec: { labelKey: 'settings.items.floatingStatusWindow', descriptionKey: 'settings.items.floatingStatusWindowDesc', key: 'floatingStatusWindow', type: 'switch', source: 'local', appOnly: true, sectionHeader: 'settings.items.desktopSystemSection' } },
+    { type: 'item', spec: { labelKey: 'settings.items.floatingStatusWindow', descriptionKey: 'settings.items.floatingStatusWindowDesc', key: 'floatingStatusWindow', type: 'switch', source: 'local', appOnly: true, hideInElectronApp: true, sectionHeader: 'settings.items.desktopSystemSection' } },
+    // The desktop crab pet replaces the desktop status capsule. Android keeps the
+    // floating bubble above (`floatingStatusWindow`); only Electron implements
+    // this one, so it is hidden there via `hideInAndroidApp`.
+    { type: 'item', spec: { labelKey: 'settings.items.desktopCrabPet', descriptionKey: 'settings.items.desktopCrabPetDesc', key: 'desktopCrabPet', type: 'switch', source: 'local', appOnly: true, hideInAndroidApp: true, sectionHeader: 'settings.items.desktopSystemSection' } },
     // What the frameless shell's close button does. Desktop-only for the same
     // reason as `trustedCerts` below: the dialog, the tray icon and the
     // `getCloseAction`/`setCloseAction` bridge exist only in the Electron shell.

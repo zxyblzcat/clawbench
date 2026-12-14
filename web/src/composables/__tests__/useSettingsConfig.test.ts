@@ -892,6 +892,66 @@ describe('useSettingsConfig', () => {
     })
   })
 
+  describe('desktopCrabPet sync', () => {
+    function installNativeMock(extra: Record<string, unknown> = {}) {
+      const mockSetCrabPetEnabled = vi.fn()
+      const original = (window as any).ClawBenchNative
+      ;(window as any).ClawBenchNative = {
+        setCrabPetEnabled: mockSetCrabPetEnabled,
+        ...extra,
+      }
+      return { mockSetCrabPetEnabled, original }
+    }
+    function restoreNativeMock(original: unknown) {
+      if (original) {
+        ;(window as any).ClawBenchNative = original
+      } else {
+        delete (window as any).ClawBenchNative
+      }
+    }
+
+    it('bridges the switch to the native shell without touching the floating capsule', () => {
+      const { mockSetCrabPetEnabled, original } = installNativeMock()
+      const { setLocalConfig } = useSettingsConfig()
+
+      setLocalConfig('desktopCrabPet', true)
+
+      expect(mockSetCrabPetEnabled).toHaveBeenCalledWith(true)
+      localStorage.removeItem('clawbench-settings-desktopCrabPet')
+      restoreNativeMock(original)
+    })
+
+    it('follows a host-initiated change event from the tray', () => {
+      const { setLocalConfig, localConfig } = useSettingsConfig()
+      setLocalConfig('desktopCrabPet', true)
+
+      window.dispatchEvent(new CustomEvent('clawbench-crabpet-enabled-changed', { detail: false }))
+
+      expect(localConfig.desktopCrabPet).toBe(false)
+
+      localStorage.removeItem('clawbench-settings-desktopCrabPet')
+    })
+
+    it('adopts the host value on load and does not push a stale true back', async () => {
+      const { mockSetCrabPetEnabled, original } = installNativeMock({ isCrabPetEnabled: () => false })
+      localStorage.setItem('clawbench-settings-desktopCrabPet', 'true')
+      vi.resetModules()
+      const { apiGet: freshApiGet } = await import('@/utils/api')
+      vi.mocked(freshApiGet).mockResolvedValueOnce({})
+      const { useSettingsConfig: freshUseSettingsConfig, localConfig: freshLocalConfig } =
+        await import('@/composables/useSettingsConfig')
+
+      await freshUseSettingsConfig().loadConfig()
+
+      expect(freshLocalConfig.desktopCrabPet).toBe(false)
+      expect(mockSetCrabPetEnabled).toHaveBeenCalledWith(false)
+      expect(mockSetCrabPetEnabled).not.toHaveBeenCalledWith(true)
+
+      localStorage.removeItem('clawbench-settings-desktopCrabPet')
+      restoreNativeMock(original)
+    })
+  })
+
   describe('liveUpdate sync', () => {
     function installNativeMock() {
       const mockSetLiveUpdateEnabled = vi.fn()

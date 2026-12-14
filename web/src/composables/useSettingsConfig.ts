@@ -44,6 +44,12 @@ function ensureFloatingEnabledListener() {
     if (localConfig.floatingStatusWindow === enabled) return
     setLocalConfig('floatingStatusWindow', enabled)
   }) as EventListener)
+  window.addEventListener('clawbench-crabpet-enabled-changed', ((e: CustomEvent) => {
+    const enabled = e.detail
+    if (typeof enabled !== 'boolean') return
+    if (localConfig.desktopCrabPet === enabled) return
+    setLocalConfig('desktopCrabPet', enabled)
+  }) as EventListener)
 }
 
 /**
@@ -227,6 +233,15 @@ const legacyKeys: Record<string, {
     sideEffect(value: boolean) {
       try {
         getNative()?.setFloatingWindowEnabled?.(!!value)
+      } catch { /* not in app mode */ }
+    },
+  },
+  desktopCrabPet: {
+    key: '',
+    format: 'raw',
+    sideEffect(value: boolean) {
+      try {
+        getNative()?.setCrabPetEnabled?.(!!value)
       } catch { /* not in app mode */ }
     },
   },
@@ -515,6 +530,7 @@ const localDefaults: Record<string, string | boolean | number | null> = {
   // when they are sitting at it.
   desktopNotification: true,
   floatingStatusWindow: false,
+  desktopCrabPet: false,
   // What the close button does. 'ask' on a fresh install, matching the shell's
   // own default — the native store is the authority once it has answered.
   closeAction: 'ask',
@@ -1117,6 +1133,20 @@ export function useSettingsConfig() {
     } catch { /* not in app mode */ }
   }
 
+  /** Reconcile the desktop crab pet preference with the Electron host. */
+  function syncCrabPetToNative() {
+    const native = getNative()
+    try {
+      const actual = native?.isCrabPetEnabled?.()
+      const wanted = !!localConfig.desktopCrabPet
+      if (typeof actual === 'boolean') {
+        if (actual !== wanted) setLocalConfig('desktopCrabPet', actual)
+        return
+      }
+      native?.setCrabPetEnabled?.(wanted)
+    } catch { /* not in app mode */ }
+  }
+
   /** Sync the local Live Updates chip preference to Android native. */
   function syncLiveUpdateToNative() {
     try {
@@ -1182,6 +1212,8 @@ export function useSettingsConfig() {
     syncPushModeToNative()
     // Sync floating status window preference to Android native
     syncFloatingWindowToNative()
+    // Sync desktop crab pet preference to the Electron host
+    syncCrabPetToNative()
     // Sync Live Updates chip preference to Android native
     syncLiveUpdateToNative()
     // Adopt the close behaviour the shell actually has stored

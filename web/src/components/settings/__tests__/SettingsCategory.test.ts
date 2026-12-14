@@ -1668,14 +1668,12 @@ describe('SettingsCategory', () => {
       expect(titles).toEqual(['应用内通知', '桌面端通知', '桌面与系统'])
     })
 
-    it('keeps the floating-window row in the Electron desktop shell, drops the Android-only chip', () => {
+    it('shows the desktop crab pet in Electron instead of the Android floating bubble', () => {
       // The two rows in that card are NOT the same platform.
       //
-      // 桌面悬浮状态窗 is implemented by BOTH hosts — Android draws a bubble over
-      // the launcher, the Electron shell draws an always-on-top capsule plus a
-      // tray icon (`desktop/src/main/floating.ts`). Marking it `androidOnly`
-      // left the desktop feature with no way to switch it on at all, and the
-      // tray's own "turn off" then had no way back.
+      // The floating capsule is replaced on desktop by the always-on-top crab
+      // pet (`desktop/src/main/pet.ts`), so the old row is hidden there while
+      // Android keeps its bubble. `hideInElectronApp` is what expresses that.
       //
       // 灵动岛 is genuinely Android-only: `setLiveUpdateEnabled` /
       // `canPostPromotedNotifications` exist only on the Android bridge and the
@@ -1687,11 +1685,12 @@ describe('SettingsCategory', () => {
         .map(c => c.props().title)
 
       expect(titles).toContain('桌面与系统')
-      // The card survives, but only the floating-window switch is in it.
+      // The card survives, but only the desktop-pet switch is in it.
       expect(titles).toEqual(['应用内通知', '桌面端通知', '桌面与系统'])
       const rowLabels = wrapper.findAll('[data-settings-key]')
         .map(el => el.attributes('data-settings-key'))
-      expect(rowLabels).toContain('floatingStatusWindow')
+      expect(rowLabels).toContain('desktopCrabPet')
+      expect(rowLabels).not.toContain('floatingStatusWindow')
       expect(rowLabels).not.toContain('liveUpdate')
     })
 

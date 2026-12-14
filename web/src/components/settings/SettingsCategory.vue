@@ -258,7 +258,7 @@ const { localConfig, serverConfig, setLocalConfig, getServerValueWithDefault, se
 const { loadAgents } = useAgents()
 const pwaInstall = usePwaInstall()
 // Host axis: which shell is running (see usePlatformDetect).
-const { isNativeApp, isAndroidApp } = usePlatformDetect()
+const { isNativeApp, isAndroidApp, isElectron } = usePlatformDetect()
 const desktopDownload = useDesktopDownload()
 const activeKey = ref<string | null>(null)
 const showPasswordDialog = ref(false)
@@ -503,6 +503,9 @@ const renderList = computed(() => {
       if (getNative()?.getHostPlatform?.() === 'harmonyos') {
         const capabilities = getNative()?.getCapabilities?.()
         if (entry.spec.key === 'floatingStatusWindow' && !capabilities?.floatingStatus) continue
+        // The desktop pet is Electron-only: hide it on hosts without the bridge
+        // verb (Harmony, where the row would render but do nothing).
+        if (entry.spec.key === 'desktopCrabPet' && typeof getNative()?.setCrabPetEnabled !== 'function') continue
         if (entry.spec.key === 'liveUpdate' && !capabilities?.liveUpdate) continue
         if (entry.spec.key === 'downloadAndroidApp' || entry.spec.key === 'downloadDesktopApp') continue
       }
@@ -523,6 +526,7 @@ const renderList = computed(() => {
       if (entry.spec.appOnly && !isNativeApp.value) continue
       if (entry.spec.androidOnly && !isAndroidApp.value) continue
       if (entry.spec.hideInAndroidApp && isAndroidApp.value) continue
+      if (entry.spec.hideInElectronApp && isElectron.value) continue
       if (entry.spec.key === 'appVersion' && !isNativeApp.value) continue
       if (entry.spec.key === 'addToHomeScreen' && !pwaInstall.showPwaInstall.value) continue
       if (entry.spec.key === 'downloadAndroidApp' && !pwaInstall.showApkDownload.value) continue

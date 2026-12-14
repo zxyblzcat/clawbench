@@ -5,6 +5,7 @@ import type { WindowBounds } from './windowGeometry'
 import type { FloatingStats, Rect, ResolvedColors } from './floatingPolicy'
 import type { PetProfile } from './petPolicy'
 import type { StoredIdentity } from './petIdentity'
+import type { PetFriend } from './petSocialPolicy'
 import type { CloseAction } from './closePolicy'
 import { DEFAULT_THEME_ID } from '../shared/theme'
 
@@ -116,6 +117,10 @@ export interface ServerListSchema {
   petStats: FloatingStats | null
   /** Social identity: safeStorage-encrypted Ed25519 private key. Never sent to renderer. */
   petIdentity: StoredIdentity | null
+  /** Cross-user pet friends (handle + pinned public key). */
+  petFriends: PetFriend[]
+  /** Own mailbox cursor: which server URLs to poll, and last seen id per handle. */
+  petSocialHandles: string[]
   /**
    * What the window's close button does: ask every time, hide to the tray, or
    * quit.
@@ -162,6 +167,8 @@ const defaults: ServerListSchema = {
   petProfile: null,
   petStats: null,
   petIdentity: null,
+  petFriends: [],
+  petSocialHandles: [],
   closeAction: 'ask',
   trustedCertificates: {},
 }

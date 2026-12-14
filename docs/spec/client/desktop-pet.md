@@ -41,7 +41,12 @@
 - 存储 `internal/dbschema` 的 `pet_mail` 表：`UNIQUE(sender, nonce)` 做数据库层重放防护。
 - 端点 `internal/handler/petsocial.go`：`/api/pet/mail` 单路径按方法鉴权——GET 读自己信箱需会话 cookie，POST 匿名投递公开（发件方在对方服无 cookie）；openapi 同步。
 
-**待做**：桌面壳 `petSocial.ts` 的签名投递/定时拉取编排、好友管理与 UI 入口（不恢复悬停 tab，避免重蹈面板高度测量的坑）。
+- 编排层 `desktop/src/main/petSocial.ts`：好友增删（handle + 固定公钥）、签名投递、30 秒轮询自己各服信箱、好友白名单过滤 + lastSeen 增量；新留言复用宠物台词气泡呈现。
+- UI `desktop/assets/pet-social.html` + `petSocialWindow.ts`：独立社交窗口管理好友/地址，**不恢复悬停 tab**，不碰宠物面板几何。托盘「宠物好友…」入口。
+
+**公钥格式（跨端契约）**：桌面用原始 32 字节 Ed25519 公钥（SPKI DER 去掉 12 字节头后 base64），Go 端 `ed25519.Verify` 直接消费 raw。两端签名字节都是固定顺序 `version,from,to,type,payload,ts,nonce`；`petIdentity.test.ts` 用 Go 生成的确定性向量钉住跨语言验签一致。
+
+**已知局限**：服务端 GET 信箱的 `handle` 由客户端提供，同一服务端上的登录用户理论上可读他人宠物信箱——匿名投递方案下服务端没有 handle 归属绑定；若将来需要更强隔离，要引入 handle↔会话绑定。
 
 ## 协议号
 

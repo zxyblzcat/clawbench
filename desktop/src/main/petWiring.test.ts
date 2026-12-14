@@ -445,3 +445,31 @@ describe('养成 state stays local', () => {
     expect(read('desktop/src/shared/protocol.ts')).toContain(`CLIENT_PROTOCOL = ${protocol}`)
   })
 })
+
+describe('cross-user pet social wiring', () => {
+  it('the private key never crosses a renderer bridge', () => {
+    const preload = read('desktop/src/preload/petSocialWindow.ts')
+    expect(preload, 'no private-key verb on the social bridge').not.toMatch(/privateKey|decryptPrivate|signEnvelope/)
+    const social = read('desktop/src/main/petSocial.ts')
+    expect(social, 'signing happens in the main process').toContain('signEnvelope(')
+    expect(social, 'friend messages are whitelisted').toContain('filterFriendMessages(')
+  })
+
+  it('a standalone window owns social UI; the hover sheet geometry is untouched', () => {
+    const win = read('desktop/src/main/petSocialWindow.ts')
+    expect(win, 'separate BrowserWindow for friend management').toContain('new BrowserWindow(')
+    expect(win, 'IPC is sender-checked').toContain('fromWindow(e)')
+    expect(read('desktop/electron-builder.yml'), 'social page ships as a resource').toContain('pet-social.html')
+    const pet = read(PET)
+    expect(pet, 'tray opens the social window without touching the hover sheet').toContain('openPetSocialWindow()')
+    expect(pet, 'inbox polls from the main process').toContain('pollInbox(')
+    expect(pet, 'own server is registered for mailbox reads').toContain('registerOwnServer()')
+  })
+
+  it('the Go verifier expects the same raw public-key format the shell sends', () => {
+    const identity = read('desktop/src/main/petIdentity.ts')
+    expect(identity, 'strip the SPKI DER header to raw 32 bytes').toContain('.subarray(12)')
+    const go = read('internal/petsocial/petsocial.go')
+    expect(go, 'Go checks for raw 32-byte ed25519 key').toContain('ed25519.PublicKeySize')
+  })
+})

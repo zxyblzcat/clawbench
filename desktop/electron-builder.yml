@@ -12,6 +12,10 @@ extraResources:
   # emits JS — an .html under src/ would never reach dist/.
   - from: assets/pet.html
     to: pet.html
+  # Standalone cross-user pet social window (text inputs need a normal page;
+  # kept out of the hover sheet to protect the mascot anchor geometry).
+  - from: assets/pet-social.html
+    to: pet-social.html
   # Transparent cutout of the lobster mascot for the always-on-top pet window.
   # The square logo.png carries a sunburst background that reads as a pasted
   # app icon; this cutout keeps only the character so it reads as a companion.

@@ -324,6 +324,7 @@ export interface CrabPetLabels {
   openMain: string
   hideMain: string
   feed: string
+  petFriends: string
   changeImage: string
   resetPosition: string
   hide: string
@@ -358,7 +359,7 @@ export interface CrabPetLabels {
 export function crabPetLabels(locale: string): CrabPetLabels {
   if (normalizeNativeLanguage(locale) === 'zh') {
     return {
-      openMain: '打开主界面', hideMain: '隐藏主界面', feed: '喂一口',
+      openMain: '打开主界面', hideMain: '隐藏主界面', feed: '喂一口', petFriends: '宠物好友…',
       changeImage: '更换形象…', resetPosition: '重置位置', hide: '暂时隐藏', disable: '关闭桌面宠物',
       quit: '退出 ClawBench', stopServer: '停止本机服务',
       running: '执行中', pending: '待审批', unread: '未读', idle: '空闲',
@@ -371,7 +372,7 @@ export function crabPetLabels(locale: string): CrabPetLabels {
     }
   }
   return {
-    openMain: 'Open main window', hideMain: 'Hide main window', feed: 'Feed',
+    openMain: 'Open main window', hideMain: 'Hide main window', feed: 'Feed', petFriends: 'Pet friends…',
     changeImage: 'Change image…', resetPosition: 'Reset position', hide: 'Hide for now', disable: 'Turn off desktop pet',
     quit: 'Quit ClawBench', stopServer: 'Stop the built-in server',
     running: 'Running', pending: 'Pending', unread: 'Unread', idle: 'Idle',

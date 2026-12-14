@@ -36,6 +36,7 @@ import { applyZoomFactor } from './zoom'
 import { classifyUrl } from './urlPolicy'
 import { shouldUseFramelessWindow } from './windowChrome'
 import { registerPetIpc, updatePetColors } from './pet'
+import { registerPetSocialIpc } from './petSocialWindow'
 import { getCloseAction, setCloseAction } from './closeFlow'
 import { registerAnnotateIpc } from './annotateOverlay'
 
@@ -457,4 +458,5 @@ export function registerBridge(): void {
   // The desktop crab pet's channels. Registered here so every native IPC surface
   // is installed from one place, in one order (see pet.ts).
   registerPetIpc()
+  registerPetSocialIpc()
 }

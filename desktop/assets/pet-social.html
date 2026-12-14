@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>宠物好友</title>
+<style>
+  :root { --bg:#1c1e24; --panel:#242730; --text:#f2f4f8; --muted:#aab2c0; --accent:#fe8019; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:18px; font-family:-apple-system,BlinkMacSystemFont,system-ui,"PingFang SC",sans-serif;
+    background:var(--bg); color:var(--text); font-size:13px; }
+  h1 { font-size:17px; margin:0 0 4px; }
+  p.sub { color:var(--muted); font-size:11px; margin:0 0 14px; line-height:1.5; }
+  .card { background:var(--panel); border-radius:12px; padding:12px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+  .row:last-child { margin-bottom:0; }
+  label { color:var(--muted); font-size:11px; flex:0 0 62px; }
+  input { flex:1; min-width:0; padding:7px 9px; border-radius:8px; border:1px solid rgba(255,255,255,.14);
+    background:rgba(0,0,0,.25); color:var(--text); font:inherit; font-size:12px; }
+  button { padding:7px 12px; border-radius:8px; border:1px solid var(--accent); background:transparent;
+    color:var(--accent); cursor:pointer; font:inherit; font-size:12px; font-weight:600; }
+  button:hover { background:rgba(254,128,25,.14); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:var(--accent); color:#16100a; }
+  .addr { font-family:ui-monospace,monospace; font-size:11px; color:var(--muted); word-break:break-all; line-height:1.5; }
+  .friend { display:flex; flex-direction:column; gap:6px; padding:10px; border-radius:10px;
+    background:rgba(255,255,255,.04); margin-bottom:8px; }
+  .friend .top { display:flex; align-items:center; gap:8px; }
+  .friend .name { font-weight:650; }
+  .friend .h { color:var(--muted); font-size:10px; word-break:break-all; }
+  .friend .acts { display:flex; gap:6px; }
+  .friend .acts button { padding:4px 9px; font-size:11px; }
+  .empty { color:var(--muted); text-align:center; padding:16px; font-size:12px; }
+  .msg { position:fixed; bottom:14px; left:18px; right:18px; padding:9px 12px; border-radius:9px;
+    background:rgba(254,128,25,.16); color:var(--accent); font-size:12px; display:none; }
+  .msg.show { display:block; }
+</style>
+</head>
+<body>
+<h1>宠物好友</h1>
+<p class="sub">不同 ClawBench 服务端的宠物可以互相点赞、留言。把你的地址发给好友，对方添加后即可互动。</p>
+
+<div class="card">
+  <div class="row"><label>我的地址</label><span class="addr" id="myAddr">未就绪</span></div>
+  <div class="row"><button id="copyBtn">复制地址给好友</button></div>
+</div>
+
+<div class="card">
+  <div class="row"><label>好友地址</label><input id="fHandle" placeholder="名字@https://服务端"></div>
+  <div class="row"><label>公钥</label><input id="fKey" placeholder="好友的公钥（base64）"></div>
+  <div class="row"><label>备注</label><input id="fName" placeholder="可选昵称"></div>
+  <div class="row"><button class="primary" id="addBtn">添加好友</button></div>
+</div>
+
+<div class="card">
+  <h1 style="font-size:14px">好友列表</h1>
+  <div id="friendList"></div>
+</div>
+
+<div class="msg" id="msg"></div>
+<script>
+(function () {
+  'use strict';
+  var host = window.PetSocialHost || {};
+  var $ = function (id) { return document.getElementById(id); };
+  var friends = [];
+
+  function flash(text) {
+    var m = $('msg'); m.textContent = text; m.classList.add('show');
+    clearTimeout(flash._t); flash._t = setTimeout(function () { m.classList.remove('show'); }, 2400);
+  }
+
+  function render(s) {
+    friends = (s && s.friends) || [];
+    var own = (s && s.own) || null;
+    $('myAddr').textContent = own ? own.handle : '社交不可用（系统钥匙串不可用）';
+    $('copyBtn').disabled = !own;
+    var list = $('friendList');
+    list.textContent = '';
+    if (!friends.length) {
+      var e = document.createElement('div'); e.className = 'empty';
+      e.textContent = '还没有好友，添加一位开始互动吧'; list.appendChild(e); return;
+    }
+    friends.forEach(function (f) {
+      var box = document.createElement('div'); box.className = 'friend';
+      var top = document.createElement('div'); top.className = 'top';
+      var name = document.createElement('span'); name.className = 'name'; name.textContent = f.nickname || f.handle;
+      top.appendChild(name);
+      var acts = document.createElement('div'); acts.className = 'acts';
+      var like = document.createElement('button'); like.textContent = '点赞 ♥';
+      like.onclick = function () { send(f.handle, 'like', ''); };
+      var note = document.createElement('button'); note.textContent = '留言';
+      note.onclick = function () {
+        var t = prompt('说点什么：', '');
+        if (t !== null) send(f.handle, 'note', t);
+      };
+      var del = document.createElement('button'); del.textContent = '删除';
+      del.onclick = function () { if (typeof host.removeFriend === 'function') host.removeFriend(f.handle); };
+      acts.appendChild(like); acts.appendChild(note); acts.appendChild(del);
+      top.appendChild(acts); box.appendChild(top);
+      var h = document.createElement('div'); h.className = 'h'; h.textContent = f.handle;
+      box.appendChild(h); list.appendChild(box);
+    });
+  }
+
+  function send(handle, kind, text) {
+    if (typeof host.send !== 'function') return;
+    host.send(handle, kind, text).then(function (ok) {
+      flash(ok ? '已发送' : '发送失败（请检查对方地址与网络）');
+    });
+  }
+
+  $('addBtn').onclick = function () {
+    var handle = $('fHandle').value.trim(), key = $('fKey').value.trim(), name = $('fName').value.trim();
+    if (!handle || !key) { flash('请填写好友地址和公钥'); return; }
+    if (typeof host.addFriend !== 'function') return;
+    host.addFriend(handle, key, name).then(function (ok) {
+      flash(ok ? '已添加好友' : '添加失败（地址格式不对或已是好友）');
+      if (ok) { $('fHandle').value = ''; $('fKey').value = ''; $('fName').value = ''; }
+    });
+  };
+  $('copyBtn').onclick = function () {
+    if (typeof host.copyAddress === 'function') host.copyAddress().then(function (ok) { flash(ok ? '已复制' : '复制失败'); });
+  };
+
+  if (typeof host.onState === 'function') { host.onState(render); host.ready(); }
+})();
+</script>
+</body>
+</html>

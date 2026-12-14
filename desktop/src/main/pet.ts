@@ -47,6 +47,8 @@ import {
   xpProgress,
 } from './petPolicy'
 import type { MotionSample, PetLayout, PetProfile } from './petPolicy'
+import { openPetSocialWindow } from './petSocialWindow'
+import { pollInbox, registerOwnServer } from './petSocial'
 
 /**
  * The always-on-top desktop crab pet — the desktop counterpart of the Android
@@ -81,6 +83,7 @@ const SHEET_WIDTH = 306
 const SHEET_HEIGHT = 322
 
 const POLL_MS = 10_000
+const SOCIAL_POLL_MS = 30_000
 const ACTIVITY_DEBOUNCE_MS = 1_200
 const REQUEST_TIMEOUT_MS = 10_000
 const DRAG_TICK_MS = 16
@@ -103,6 +106,7 @@ let profile: PetProfile = defaultProfile(Date.now())
 let pageReady = false
 let saveTimer: NodeJS.Timeout | null = null
 let pollTimer: NodeJS.Timeout | null = null
+let socialPollTimer: NodeJS.Timeout | null = null
 let activityTimer: NodeJS.Timeout | null = null
 let tray: Tray | null = null
 let requestSeq = 0
@@ -357,11 +361,21 @@ function wantsPolling(): boolean {
 function startPolling(): void {
   if (pollTimer) return
   pollTimer = setInterval(() => void refreshPetStats('poll'), POLL_MS)
+  // Register this server as one of our mailbox servers, then poll for messages
+  // from whitelisted friends. New ones surface in the pet speech bubble.
+  registerOwnServer()
+  if (!socialPollTimer) {
+    socialPollTimer = setInterval(() => {
+      void pollInbox((bubble, from) => sendReaction('pet', `${from}: ${bubble}`)).catch(() => { /* offline */ })
+    }, SOCIAL_POLL_MS)
+  }
+  void pollInbox((bubble, from) => sendReaction('pet', `${from}: ${bubble}`)).catch(() => { /* offline */ })
   void refreshPetStats('open')
 }
 function stopPollingIfIdle(): void {
   if (wantsPolling()) return
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  if (socialPollTimer) { clearInterval(socialPollTimer); socialPollTimer = null }
   if (activityTimer) { clearTimeout(activityTimer); activityTimer = null }
 }
 
@@ -479,6 +493,7 @@ function trayMenu(): Menu {
   if (isEnabled()) {
     items.push(
       { label: t.feed, click: () => feed() },
+      { label: t.petFriends, click: () => openPetSocialWindow() },
       { type: 'separator' },
       { label: t.changeImage, click: () => { void chooseImage() } },
       { type: 'separator' },

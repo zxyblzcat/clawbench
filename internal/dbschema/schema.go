@@ -552,6 +552,25 @@ CREATE TABLE IF NOT EXISTS btw_questions (
 CREATE INDEX IF NOT EXISTS idx_btw_questions_session ON btw_questions(session_id, anchor_message_id, id);
 `
 
+// PetMailDDL stores signed cross-user pet messages. The (from, nonce) unique
+// index is the replay guard at the DB layer; the handler verifies the signature
+// and the 5-minute window before inserting.
+const PetMailDDL = `
+CREATE TABLE IF NOT EXISTS pet_mail (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	recipient TEXT NOT NULL,
+	sender TEXT NOT NULL,
+	sender_key TEXT NOT NULL,
+	msg_type TEXT NOT NULL,
+	payload TEXT NOT NULL DEFAULT '{}',
+	nonce TEXT NOT NULL,
+	sent_at INTEGER NOT NULL,
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+	UNIQUE(sender, nonce)
+);
+CREATE INDEX IF NOT EXISTS idx_pet_mail_recipient ON pet_mail(recipient, id);
+`
+
 const LiveNoteDiarizationDDL = `
 CREATE TABLE IF NOT EXISTS live_notes_diarization (
 	token        TEXT NOT NULL,

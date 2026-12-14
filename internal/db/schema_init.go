@@ -1448,6 +1448,10 @@ func InitDB(runFromServer ...bool) error { //nolint:gocognit,gocyclo // multi-ta
 	if _, err := store.WriteExec(dbschema.NotificationsDDL); err != nil {
 		return fmt.Errorf("failed to create notifications table: %w", err)
 	}
+	// Cross-user pet social mailbox (public signed delivery endpoint).
+	if _, err := store.WriteExec(dbschema.PetMailDDL); err != nil {
+		return fmt.Errorf("failed to create pet_mail table: %w", err)
+	}
 	// notifications.subject_id: the ONE subject identity column. The per-kind
 	// columns this replaced (session_id / task_id / forge_item_key /
 	// meeting_token / mail_message_id) are migrated into it and dropped here;

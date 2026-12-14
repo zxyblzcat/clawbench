@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"clawbench/internal/dbschema"
-	"clawbench/internal/model"
 	"clawbench/internal/petsocial"
 	"clawbench/internal/store"
 
@@ -64,7 +63,7 @@ func postPetMail(t *testing.T, e petsocial.Envelope) *httptest.ResponseRecorder 
 	body, _ := json.Marshal(e)
 	req := httptest.NewRequest(http.MethodPost, "/api/pet/mail", strings.NewReader(string(body)))
 	rec := httptest.NewRecorder()
-	ServePetMail(rec, req)
+	ServePetMailDeliver(rec, req)
 	return rec
 }
 
@@ -75,21 +74,11 @@ func TestPetMailDeliverAndList(t *testing.T) {
 	rec := postPetMail(t, e)
 	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	// List requires auth; unauthenticated is rejected.
-	// Require a session so anonymous reads are actually rejected.
-	origToken, origCookie := model.SessionToken, model.CookieToken
-	model.SessionToken, model.CookieToken = "secret", ""
-	t.Cleanup(func() { model.SessionToken, model.CookieToken = origToken, origCookie })
-	unauth := httptest.NewRecorder()
-	ServePetMail(unauth, httptest.NewRequest(http.MethodGet, "/api/pet/mail?handle=crab@https://b.local", nil))
-	assert.Equal(t, http.StatusUnauthorized, unauth.Code)
-
-	// With a valid session cookie, the mailbox returns the delivered message.
-	model.SessionToken = "secret"
+	// The inbox handler itself just queries; auth is applied by the route
+	// wrapper (register). The drift test pins GET /api/pet/inbox as authenticated.
 	list := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/pet/mail?handle=crab@https://b.local", nil)
-	req.AddCookie(&http.Cookie{Name: model.ScopedCookieName(model.SessionCookie), Value: "secret"})
-	ServePetMail(list, req)
+	req := httptest.NewRequest(http.MethodGet, "/api/pet/inbox?handle=crab@https://b.local", nil)
+	ServePetMailInbox(list, req)
 	assert.Equal(t, http.StatusOK, list.Code, list.Body.String())
 	var out struct {
 		Messages []struct {

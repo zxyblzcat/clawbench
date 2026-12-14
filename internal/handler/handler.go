@@ -418,12 +418,10 @@ func RegisterRoutes(mux *http.ServeMux) {
 	registerPublic("/api/auth/enterprise/login", ServeEnterpriseLogin)
 	registerPublic("/api/auth/enterprise/start", ServeEnterpriseOIDCStart)
 	registerPublic("/api/auth/enterprise/callback", ServeEnterpriseOIDCCallback)
-	// Pet social: ONE path with method-dependent auth. GET (read own mailbox)
-	// requires a session cookie; POST (anonymous signed delivery) is public —
-	// a sender has no session on the recipient's server. Auth is decided inside
-	// ServePetMail via middleware.IsAuthenticated; registerRaw avoids wrapping
-	// the public POST in middleware.Auth. See openapi.yaml for both operations.
-	registerRaw("/api/pet/mail", ServePetMail)
+	// Pet social: two paths because openapi drift checks auth per PATH. POST is
+	// public (a sender has no session on the recipient's server; security is on
+	// the message signature). GET reads own mailbox and requires a session.
+	registerPublic("/api/pet/mail", ServePetMailDeliver)
 	register("/api/auth/identity", ServeAuthIdentity)
 	register("/api/auth/enterprise/config", ServeEnterpriseConfig)
 	register("/api/auth/enterprise/test", ServeEnterpriseTest)
@@ -433,6 +431,7 @@ func RegisterRoutes(mux *http.ServeMux) {
 	register("/api/features", ServeFeatures)
 	register("/api/system/resources", ServeSystemResources)
 	register("/api/ws/delivery-stats", ServeWSDeliveryStats)
+	register("/api/pet/inbox", ServePetMailInbox)
 	register("/api/roots", ServeRoots)
 	register("/api/config", ServeConfig)
 	register("/api/server/instance", ServeServerInstance)

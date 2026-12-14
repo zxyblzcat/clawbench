@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"clawbench/internal/middleware"
 	"clawbench/internal/petsocial"
 	"clawbench/internal/store"
 )
@@ -25,28 +24,10 @@ const petMailMaxBody = 16 << 10 // 16 KiB is plenty for a like/note envelope
 // the cost of spam; it is not a Sybil defence. 5/min with burst 10.
 var petLimiter = petsocial.NewLimiter(5.0/60.0, 10)
 
-// ServePetMail dispatches by method: GET reads own mailbox (cookie required),
-// POST accepts an anonymous signed delivery (public). registerRaw mounts this
-// once so the mux sees a single path and openapi drift stays satisfied.
-func ServePetMail(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		if !middleware.IsAuthenticated(r) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication required"})
-			return
-		}
-		servePetMailList(w, r)
-	case http.MethodPost:
-		servePetMailDeliver(w, r)
-	default:
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
-	}
-}
-
-// servePetMailDeliver accepts a signed envelope from any sender and stores it
+// ServePetMailDeliver accepts a signed envelope from any sender and stores it
 // in the recipient's mailbox. Public by necessity; every security check is on
 // the message itself, never on the caller's identity.
-func servePetMailDeliver(w http.ResponseWriter, r *http.Request) {
+func ServePetMailDeliver(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return
@@ -98,8 +79,9 @@ func servePetMailDeliver(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
-// servePetMailList returns the caller's mailbox. `since` is an optional message id.
-func servePetMailList(w http.ResponseWriter, r *http.Request) {
+// ServePetMailInbox returns the caller's mailbox. `since` is an optional id.
+// Authentication is applied by the route wrapper (register), not here.
+func ServePetMailInbox(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 		return

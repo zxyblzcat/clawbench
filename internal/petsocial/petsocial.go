@@ -26,7 +26,8 @@ type Envelope struct {
 	TS      int64           `json:"ts"`
 	Nonce   string          `json:"nonce"`
 	Sig     string          `json:"sig"`
-	// PublicKey is the sender's raw Ed25519 public key (SPKI DER, base64).
+	// PublicKey is the sender's RAW 32-byte Ed25519 public key (base64), NOT
+	// SPKI DER — Go's ed25519.Verify consumes the raw form directly.
 	// It is NOT signed separately: the signature is verified against it, and
 	// the handle↔key binding is pinned on first delivery by the store layer.
 	PublicKey string `json:"publicKey"`

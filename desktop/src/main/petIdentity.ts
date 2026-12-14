@@ -1,4 +1,4 @@
-import { createHash, generateKeyPairSync, sign, verify, randomBytes } from 'node:crypto'
+import { createHash, createPublicKey, generateKeyPairSync, sign, verify, randomBytes } from 'node:crypto'
 import { safeStorage } from 'electron'
 import { getStore } from './store'
 
@@ -10,7 +10,7 @@ import { getStore } from './store'
  */
 
 export interface PetIdentity {
-  /** Short public id: first 16 hex chars of SHA-256(publicKey DER). */
+  /** Short public id: first 16 hex chars of SHA-256(raw public key). */
   shortId: string
   /** Raw public key bytes, base64. Safe to hand out / attach to messages. */
   publicKey: string
@@ -73,12 +73,13 @@ export function signEnvelope(envelope: Record<string, unknown>, privateKeyPem: s
 export function verifyEnvelope(envelope: Record<string, unknown>, publicKeyBase64: string): boolean {
   if (typeof envelope.sig !== 'string') return false
   try {
-    return verify(
-      null,
-      signingBytes(envelope),
-      { key: Buffer.from(publicKeyBase64, 'base64'), format: 'der', type: 'spki' },
-      Buffer.from(envelope.sig, 'base64'),
-    )
+    const raw = Buffer.from(publicKeyBase64, 'base64')
+    if (raw.length !== 32) return false // raw Ed25519 key, not SPKI DER
+    const key = createPublicKey({
+      key: { kty: 'OKP', crv: 'Ed25519', x: raw.toString('base64url') },
+      format: 'jwk',
+    })
+    return verify(null, signingBytes(envelope), key, Buffer.from(envelope.sig, 'base64'))
   } catch {
     return false
   }
@@ -88,7 +89,10 @@ export function verifyEnvelope(envelope: Record<string, unknown>, publicKeyBase6
 export function createIdentity(name: string, serverUrl: string): StoredIdentity | null {
   if (!safeStorage.isEncryptionAvailable()) return null
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
-  const publicDer = publicKey.export({ type: 'spki', format: 'der' })
+  // Ed25519 SPKI DER is a fixed 12-byte header + 32 raw bytes. The Go verifier
+  // expects the RAW 32 bytes (ed25519.PublicKey), so strip the header — sending
+  // DER would make every delivery fail server-side signature verification.
+  const publicRaw = publicKey.export({ type: 'spki', format: 'der' }).subarray(12)
   const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
   let encrypted: Buffer
   try {
@@ -97,7 +101,7 @@ export function createIdentity(name: string, serverUrl: string): StoredIdentity 
     return null
   }
   return {
-    publicKey: publicDer.toString('base64'),
+    publicKey: publicRaw.toString('base64'),
     privateKeyEncrypted: encrypted.toString('base64'),
     handle: makeHandle(name, serverUrl),
   }

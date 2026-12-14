@@ -29,13 +29,19 @@
 
 `PetProfile` 字段：`customImagePath`、`xp`、`energy`、`lastFeedAt`、`lastActiveAt`、`createdAt`。`sanitizeProfile` 对全部字段钳制；自定义形象存 userData 的 `pets/` 目录。
 
-## 跨用户多服社交（规划中）
+## 跨用户多服社交（身份与信箱已落地，UI 编排待做）
 
 目标是让**不同用户、不同 ClawBench 服务端**的宠物互相点赞/留言，而不只是同一人的多服分身。经架构调研（2026-12-14）：多服务端目前是**纯客户端概念**——服务端之间没有联邦/注册/共享状态机制，`client_id` 只在单服内标识设备且存 localStorage，Cookie 按端口作用域，S2S 鉴权不存在。现有认证体系（单服 Cookie 会话、WS Origin 白名单）与跨用户社交是两条平行线，不复用登录态。
 
-**定案：匿名投递 + Ed25519 验签信箱**。每个用户桌面壳生成密钥对（私钥用 Electron `safeStorage` 加密，绝不下发 renderer），公钥哈希 + serverURL 组成 handle。发件方签名消息后 POST 到对方服务端的公开信箱端点；服务端只验签、不读 cookie，按 handle 限流 + nonce 去重 + 时间窗防重放，好友白名单在客户端。没选「服务端互拉」是因为它会让自托管服务端向用户提供的任意 URL 主动发请求，引入 SSRF 面——现有出站机制（`apps_egress.go`）是应用清单静态白名单，不适配运行期好友 URL。代价：公开写端点挡不住女巫/垃圾，只能抬高成本不能根除；消息可能丢，适合点赞/留言这类可丢弃场景。
+**定案：匿名投递 + Ed25519 验签信箱**。每个用户桌面壳生成密钥对（私钥用 Electron `safeStorage` 加密，绝不下发 renderer；keychain 不可用时 **fail closed**，绝不落明文私钥），公钥哈希 + serverURL 组成 handle。发件方签名消息后 POST 到对方服务端的公开信箱端点；服务端只验签、不读 cookie，按 handle 限流 + nonce 去重 + 5 分钟时间窗 + handle↔公钥首次绑定，好友白名单在客户端。没选「服务端互拉」是因为它会让自托管服务端向用户提供的任意 URL 主动发请求，引入 SSRF 面——现有出站机制（`apps_egress.go`）是应用清单静态白名单，不适配运行期好友 URL。代价：公开写端点挡不住女巫/垃圾，只能抬高成本不能根除；消息可能丢，适合点赞/留言这类可丢弃场景。
 
-落点：`internal/petsocial/`（纯规则，不碰 `internal/service`）+ `internal/dbschema` 的 `pet_mail` 表 + `internal/handler/petsocial.go` 两个公开端点 + openapi 同步；桌面侧 `petIdentity.ts` / `petSocial.ts`。UI 用右键菜单里的独立社交浮层，**不恢复悬停 tab**，避免重蹈面板高度测量的坑。
+**已落地**：
+- 身份层 `desktop/src/main/petIdentity.ts`：Ed25519 密钥生成、handle 规范化、签名/验签纯函数、safeStorage 加密存储与 fail-closed。
+- 规则层 `internal/petsocial/`：envelope 定义与规范化签名字节、验签、时间窗、按 handle 令牌桶限流——纯 Go，无 handler/db 依赖。
+- 存储 `internal/dbschema` 的 `pet_mail` 表：`UNIQUE(sender, nonce)` 做数据库层重放防护。
+- 端点 `internal/handler/petsocial.go`：`/api/pet/mail` 单路径按方法鉴权——GET 读自己信箱需会话 cookie，POST 匿名投递公开（发件方在对方服无 cookie）；openapi 同步。
+
+**待做**：桌面壳 `petSocial.ts` 的签名投递/定时拉取编排、好友管理与 UI 入口（不恢复悬停 tab，避免重蹈面板高度测量的坑）。
 
 ## 协议号
 

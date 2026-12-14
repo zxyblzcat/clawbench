@@ -4,6 +4,7 @@ import type { TransportPreference } from './transport'
 import type { WindowBounds } from './windowGeometry'
 import type { FloatingStats, Rect, ResolvedColors } from './floatingPolicy'
 import type { PetProfile } from './petPolicy'
+import type { StoredIdentity } from './petIdentity'
 import type { CloseAction } from './closePolicy'
 import { DEFAULT_THEME_ID } from '../shared/theme'
 
@@ -113,6 +114,8 @@ export interface ServerListSchema {
   petProfile: PetProfile | null
   /** Last session counters, so the badge is current before the first poll lands. */
   petStats: FloatingStats | null
+  /** Social identity: safeStorage-encrypted Ed25519 private key. Never sent to renderer. */
+  petIdentity: StoredIdentity | null
   /**
    * What the window's close button does: ask every time, hide to the tray, or
    * quit.
@@ -158,6 +161,7 @@ const defaults: ServerListSchema = {
   petAnchor: null,
   petProfile: null,
   petStats: null,
+  petIdentity: null,
   closeAction: 'ask',
   trustedCertificates: {},
 }

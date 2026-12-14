@@ -501,7 +501,7 @@ describe('release workflow wiring', () => {
     expect(PROTOCOL_FILE).toBe('internal/version/client_protocol.txt')
   })
 
-  it('judges the overlay and capsule preloads as growing bridges too', () => {
+  it('judges the overlay and pet preloads as growing bridges too', () => {
     // Each is its own window's entire bridge, named by the global it exposes.
     // A preload added to the folder but missing here would fall back to the
     // all-or-nothing rule and fail every additive verb.

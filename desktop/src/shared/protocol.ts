@@ -18,4 +18,4 @@
  * The web UI and WebSocket event schema are NOT part of it — they are served by
  * the server and are therefore always current.
  */
-export const CLIENT_PROTOCOL = 1
+export const CLIENT_PROTOCOL = 2

@@ -151,7 +151,7 @@ export const DESKTOP_BRIDGE_IMPLEMENTATION_PATH = 'desktop/src/preload/index.ts'
 
 /**
  * The other two preloads. Each is its own window's whole bridge
- * (`AnnotateHost` for the annotation overlay, `FloatingHost` for the capsule),
+ * (`AnnotateHost` for the annotation overlay, `PetHost` for the desktop pet),
  * so it grows the same way: an old shell without the new verb simply returns
  * `undefined` and the page degrades. They used to be judged all-or-nothing
  * along with the rest of `desktop/src/preload`, which made an additive verb —
@@ -162,7 +162,8 @@ export const DESKTOP_BRIDGE_IMPLEMENTATION_PATH = 'desktop/src/preload/index.ts'
  */
 export const AUX_PRELOAD_BRIDGES = [
   { path: 'desktop/src/preload/annotate.ts', global: 'AnnotateHost' },
-  { path: 'desktop/src/preload/floating.ts', global: 'FloatingHost' },
+  // The crab pet replaced the floating capsule; only the new bridge exists now.
+  { path: 'desktop/src/preload/pet.ts', global: 'PetHost' },
 ]
 
 /**

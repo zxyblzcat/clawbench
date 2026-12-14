@@ -42,7 +42,7 @@ vi.mock('./store', () => ({
 
 // The tray hand-off is a lazy import precisely so this module stays testable
 // without Electron's Tray. A dynamic import resolves to this mock too.
-vi.mock('./floating', () => ({
+vi.mock('./pet', () => ({
   ensureAppTray,
   hasAppTray: () => hasAppTray.value,
   syncTrayForCloseAction,

@@ -8,7 +8,7 @@ import { registerBridge } from './bridge'
 import { registerCertificateHandler } from './certificate'
 import { handOffToPointedVersion } from './install'
 import { applyInstanceProfile } from './instance'
-import { flushFloatingBounds, hasAppTray, initFloating, openMainWindow } from './floating'
+import { flushPetBounds, hasAppTray, initPet, openMainWindow } from './pet'
 import { record, recordError, flushOnShutdown } from './clientLog'
 import { APP_USER_MODEL_ID } from './identity'
 import { embeddedServerLabels, resolveNativeLanguage } from './labels'
@@ -221,10 +221,10 @@ app.whenReady().then(async () => {
   await serverStart
   settleStartupGate()
 
-  // The floating status capsule and its tray icon, when the user left the
-  // feature switched on. After the main window so a capsule click during
-  // startup already has something to reveal.
-  initFloating()
+  // The desktop crab pet and its tray icon, when the user left the feature
+  // switched on. After the main window so a pet click during startup already has
+  // something to reveal.
+  initPet()
 
   // Asked for the MAIN window, not for a window count: the floating capsule and
   // its tray are windows too, so "no windows" would never be true while they are
@@ -254,7 +254,7 @@ app.on('window-all-closed', () => {
 // launch adopts the same process (see localServer.ts). Stopping it is an
 // explicit action — close dialog, tray menu, or the login page's server row.
 app.on('will-quit', () => {
-  flushFloatingBounds()
+  flushPetBounds()
   // The input helper is a child process; leaving it behind would keep a process
   // that can drive the desktop alive after the app is gone.
   stopRemoteControlHelper()

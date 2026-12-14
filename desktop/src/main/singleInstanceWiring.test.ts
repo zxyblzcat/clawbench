@@ -20,7 +20,7 @@ const repoRoot = resolve(__dirname, '../../..')
 const readRepoFile = (rel: string): string => readFileSync(resolve(repoRoot, rel), 'utf8')
 
 const INDEX = 'desktop/src/main/index.ts'
-const FLOATING = 'desktop/src/main/floating.ts'
+const PET = 'desktop/src/main/pet.ts'
 
 describe('the shell runs as one instance', () => {
   it('claims the lock before anything can touch shared state', () => {
@@ -51,7 +51,7 @@ describe('the shell runs as one instance', () => {
     // The shared "bring the app forward" path (tray menu, capsule click) — not a
     // second window and not a second capsule.
     expect(handler![1], 'the handler must reuse openMainWindow').toContain('openMainWindow()')
-    expect(readRepoFile(FLOATING), 'openMainWindow must be exported for it').toMatch(/export function openMainWindow\(\): void/)
+    expect(readRepoFile(PET), 'openMainWindow must be exported for it').toMatch(/export function openMainWindow\(\): void/)
   })
 
   it('creating the main window twice cannot leak a second one', () => {
@@ -74,7 +74,7 @@ describe('a destroyed capsule cannot orphan a live one', () => {
     // re-created capsule, nulling it blindly leaves that window alive but
     // untracked — no menu or click can reach it, and the next show puts a second
     // capsule on screen.
-    const src = readRepoFile(FLOATING)
+    const src = readRepoFile(PET)
     expect(src, 'the window identity must be captured').toContain('const self = win')
     const handler = src.match(/win\.webContents\.on\('destroyed', \(\) => \{([\s\S]*?)\n  \}\)/)
     expect(handler, 'the destroyed listener not found').not.toBeNull()

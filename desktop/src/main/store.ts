@@ -3,6 +3,7 @@ import type { ServerEntry } from './types'
 import type { TransportPreference } from './transport'
 import type { WindowBounds } from './windowGeometry'
 import type { FloatingStats, Rect, ResolvedColors } from './floatingPolicy'
+import type { PetProfile } from './petPolicy'
 import type { CloseAction } from './closePolicy'
 import { DEFAULT_THEME_ID } from '../shared/theme'
 
@@ -99,6 +100,20 @@ export interface ServerListSchema {
   /** Palette the web UI pushed through `setTheme`, for the capsule. */
   floatingColors: ResolvedColors | null
   /**
+   * The desktop crab pet replaces the status capsule. Kept as a SEPARATE flag
+   * from `floatingEnabled` so Android's floating bubble (the same settings row)
+   * keeps working unchanged — only the desktop shell reads this one.
+   */
+  petEnabled: boolean
+  /** Where the user dragged the crab, in DIPs. Kept for window size restore only. */
+  petBounds: Rect | null
+  /** Authoritative mascot centre in DIPs — survives hover-expanded windows. */
+  petAnchor: { x: number; y: number } | null
+  /** Local-only Tamagotchi state: image, XP, energy. Never touches the server. */
+  petProfile: PetProfile | null
+  /** Last session counters, so the badge is current before the first poll lands. */
+  petStats: FloatingStats | null
+  /**
    * What the window's close button does: ask every time, hide to the tray, or
    * quit.
    *
@@ -138,6 +153,11 @@ const defaults: ServerListSchema = {
   floatingBounds: null,
   floatingStats: null,
   floatingColors: null,
+  petEnabled: false,
+  petBounds: null,
+  petAnchor: null,
+  petProfile: null,
+  petStats: null,
   closeAction: 'ask',
   trustedCertificates: {},
 }

@@ -35,7 +35,7 @@ import { forgetTrustedCertificates } from './certificate'
 import { applyZoomFactor } from './zoom'
 import { classifyUrl } from './urlPolicy'
 import { shouldUseFramelessWindow } from './windowChrome'
-import { registerFloatingIpc, updateFloatingColors } from './floating'
+import { registerPetIpc, updatePetColors } from './pet'
 import { getCloseAction, setCloseAction } from './closeFlow'
 import { registerAnnotateIpc } from './annotateOverlay'
 
@@ -443,11 +443,9 @@ export function registerBridge(): void {
     // nativeTheme only understands light/dark, so derive that from the ID while
     // keeping the full ID in the store.
     nativeTheme.themeSource = isDarkThemeId(id) ? 'dark' : 'light'
-    // The four colour arguments exist because the Android floating capsule is
-    // painted from the live theme. The desktop capsule consumes the same values,
-    // so theming needs no new web-side call; each value is validated in
-    // floatingPolicy before it can reach the capsule's stylesheet.
-    updateFloatingColors({ bg, text, textSecondary, accent })
+    // The desktop crab pet consumes the same values; each is validated in
+    // petPolicy/floatingPolicy before it can reach the pet's stylesheet.
+    updatePetColors({ bg, text, textSecondary, accent })
   })
   // Renderer-side appLog relayed through the native bridge. Android sends these
   // to logcat; the desktop shell has no such sink, so they go to desktop.log
@@ -456,7 +454,7 @@ export function registerBridge(): void {
     const letter = (['D', 'I', 'W', 'E'].includes(level) ? level : 'I') as 'D' | 'I' | 'W' | 'E'
     record(letter, tag || 'Renderer', msg)
   })
-  // The floating status capsule's own channels. Registered here so every native
-  // IPC surface is installed from one place, in one order (see floating.ts).
-  registerFloatingIpc()
+  // The desktop crab pet's channels. Registered here so every native IPC surface
+  // is installed from one place, in one order (see pet.ts).
+  registerPetIpc()
 }

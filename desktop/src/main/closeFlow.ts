@@ -101,16 +101,16 @@ export function setCloseAction(raw: unknown): CloseAction {
  * React to the stored action changing: the tray exists for 'tray' only, and the
  * web settings row has to learn about a choice remembered in the dialog.
  *
- * Both are reached through a lazy import because `floating.ts` imports
+ * Both are reached through a lazy import because `pet.ts` imports
  * `window.ts`, which imports this module — a static import here would close the
  * cycle. Everything else in this file is independent of the window, which is
  * what keeps the flow testable without booting Electron.
  */
 function afterActionChanged(next: CloseAction): void {
-  void import('./floating')
-    .then((floating) => {
-      floating.syncTrayForCloseAction()
-      floating.notifyCloseActionChanged(next)
+  void import('./pet')
+    .then((pet) => {
+      pet.syncTrayForCloseAction()
+      pet.notifyCloseActionChanged(next)
     })
     .catch(() => { /* shell surfaces unavailable (tests, shutdown) */ })
 }
@@ -129,9 +129,9 @@ function quitNow(): void {
  * nothing to click, i.e. an app that looks closed but cannot be reopened.
  */
 async function hideToTray(win: BrowserWindow): Promise<void> {
-  const floating = await import('./floating')
-  floating.ensureAppTray()
-  if (!floating.hasAppTray()) {
+  const pet = await import('./pet')
+  pet.ensureAppTray()
+  if (!pet.hasAppTray()) {
     const labels = closeDialogLabels(resolveNativeLanguage())
     if (!win.isDestroyed()) {
       await dialog.showMessageBox(win, {

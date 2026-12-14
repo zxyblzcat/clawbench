@@ -125,19 +125,19 @@ export function getMainWindow(): BrowserWindow | null { return mainWindow }
 
 /**
  * Callbacks run for every main window, including one re-created later (macOS
- * `activate`, the capsule's "open the app" when the window was closed).
+ * `activate`, the tray's "open the app" when the window was closed).
  *
  * A listener cannot simply be attached once at startup: the window is replaced
  * when it is closed and re-opened, and a stale listener would leave the new one
- * unobserved. `floating.ts` needs this to follow minimize/hide — it imports this
- * module, so a callback registry keeps the dependency pointing one way.
+ * unobserved. A callback registry keeps the dependency pointing one way for
+ * consumers that need to watch every window instance.
  */
 const mainWindowHooks: ((win: BrowserWindow) => void)[] = []
 
 export function onMainWindowCreated(fn: (win: BrowserWindow) => void): void {
   mainWindowHooks.push(fn)
-  // `initFloating` runs after the first `createMainWindow`, so the window that
-  // already exists has to be handed over here rather than only on the next one.
+  // A window created before the hook was registered is handed over here rather
+  // than only on the next creation.
   if (mainWindow && !mainWindow.isDestroyed()) fn(mainWindow)
 }
 

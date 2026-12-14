@@ -191,7 +191,7 @@ describe('the server outlives the app', () => {
     expect(readRepoFile('desktop/assets/login.html')).toContain('stopEmbeddedServer()')
     expect(readRepoFile('desktop/src/main/bridge.ts')).toContain("native:stop-embedded-server")
     expect(readRepoFile('desktop/src/preload/index.ts')).toContain("native:stop-embedded-server")
-    expect(readRepoFile('desktop/src/main/floating.ts')).toContain('t.stopServer')
+    expect(readRepoFile('desktop/src/main/pet.ts')).toContain('t.stopServer')
     expect(readRepoFile('desktop/src/main/closeFlow.ts')).toContain("choice === 'exit-stop'")
   })
 })

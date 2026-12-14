@@ -89,23 +89,18 @@ describe('desktop main-process CJK guard', () => {
 })
 
 /**
- * Guard: the capsule document must carry no user-visible CJK.
+ * Guard: the crab pet document must carry no user-visible CJK.
  *
  * The scan above only walks `.ts` files under `desktop/src`, so
- * `desktop/assets/*.html` was a blind spot — exactly where the capsule's markup
- * lives. Its labels now arrive over IPC from `main/labels.ts` (see
- * `floatingCapsuleLabels`), so a literal here is either a dead default or,
- * worse, the string an English user sees whenever the first state push is late.
- *
- * `login.html` is deliberately NOT covered: it is a self-contained document
- * with its own in-file `I18N` table (the main process cannot reach it before
- * the page loads), so CJK there is the zh column, not a leak.
+ * `desktop/assets/*.html` was a blind spot. Its labels arrive over IPC from
+ * `main/labels.ts` (crabPetLabels), so a literal here is either a dead default or
+ * the string an English user sees whenever the first state push is late.
  */
-describe('capsule document CJK guard', () => {
+describe('crab pet document CJK guard', () => {
   const assetsRoot = resolve(srcRoot(), '..', 'assets')
 
-  it('floating.html has no hardcoded CJK', () => {
-    const file = join(assetsRoot, 'floating.html')
+  it('pet.html has no hardcoded CJK', () => {
+    const file = join(assetsRoot, 'pet.html')
     const src = stripComments(readFileSync(file, 'utf8'))
     const offending = src
       .split('\n')
@@ -114,19 +109,25 @@ describe('capsule document CJK guard', () => {
       .map(([n, line]) => `  ${n}: ${line.trim()}`)
     expect(
       offending,
-      `CJK found in desktop/assets/floating.html:\n${offending.join('\n')}\n\n` +
-        'The capsule resolves its strings from main/labels.ts (floatingCapsuleLabels) ' +
+      `CJK found in desktop/assets/pet.html:\n${offending.join('\n')}\n\n` +
+        'The pet resolves its strings from main/labels.ts (crabPetLabels) ' +
         'and receives them over IPC — put the text there instead.',
     ).toEqual([])
   })
 
-  it('floating.html still receives every label it renders', () => {
-    // The guard above is satisfiable by deleting the text entirely, which would
-    // leave the capsule rendering blanks. Pin that the four counter words plus
-    // the body hint are actually applied from the pushed state.
-    const src = readFileSync(join(assetsRoot, 'floating.html'), 'utf8')
-    for (const field of ['running', 'pending', 'unread', 'idle', 'hint']) {
-      expect(src, `floating.html must apply labels.${field}`).toContain(`l.${field}`)
+  it('pet.html applies the labels it renders from the pushed map', () => {
+    const src = readFileSync(join(assetsRoot, 'pet.html'), 'utf8')
+    expect(src, 'pet.html must receive the labels channel').toContain('onLabels')
+    for (const field of ['level', 'scratchHint', 'noSessions']) {
+      expect(src, `pet.html must apply labels.${field}`).toContain(`labels.${field}`)
+    }
+    // Every key the document reads must actually exist in crabPetLabels — a
+    // typo here silently renders the English placeholder to Chinese users.
+    const labelsSrc = readFileSync(join(srcRoot(), 'main', 'labels.ts'), 'utf8')
+    const iface = labelsSrc.match(/interface CrabPetLabels \{([\s\S]*?)\n\}/)
+    expect(iface, 'CrabPetLabels interface not found').not.toBeNull()
+    for (const field of ['level', 'scratchHint', 'noSessions']) {
+      expect(iface![1], `CrabPetLabels must define ${field}`).toMatch(new RegExp(`\\b${field}:\\s*string`))
     }
   })
 })

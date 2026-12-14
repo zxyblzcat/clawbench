@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<!-- Self-contained document: no remote content, no navigation. Images come from
+     the main process as file: (built-in crab) or data: (user upload); all state
+     arrives over IPC. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>ClawBench</title>
+<style>
+  :root {
+    --bg: rgba(28, 30, 36, 0.82);
+    --panel: rgba(30, 32, 39, 0.72);
+    --text: #f2f4f8;
+    --muted: #aab2c0;
+    --accent: #fe8019;
+    --running: #35c05e;
+    --pending: #f2b415;
+    --unread: #3d8bfd;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: transparent; overflow: hidden;
+    user-select: none; -webkit-user-select: none; cursor: default;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif; }
+
+  /* The mascot is CSS-anchored to a window CORNER. The main process grows the
+     window only AWAY from that corner, so the anchored corner's screen position
+     is invariant: Chromium re-docks the sprite in the SAME frame as setBounds.
+     No layout IPC has to move the sprite (that lag caused the blink). The anchor
+     is only ever switched while collapsed, where 104px window + 96px sprite +
+     4px padding puts the sprite at (4,4) for EVERY corner — no visible jump. */
+  #stage { position: absolute; inset: 0; }
+  #petAnchor {
+    position: absolute;
+    width: 96px; height: 96px;
+  }
+  #petAnchor[data-anchor="lt"] { left: 4px; top: 4px; }
+  #petAnchor[data-anchor="lb"] { left: 4px; bottom: 4px; }
+  #petAnchor[data-anchor="rt"] { right: 4px; top: 4px; }
+  #petAnchor[data-anchor="rb"] { right: 4px; bottom: 4px; }
+  #pet {
+    position: absolute; inset: 0;
+    transform-origin: 50% 70%;
+    display: flex; align-items: center; justify-content: center;
+    transition: none; /* every motion here is spring-driven in JS */
+    /* No persistent compositing hint: that leaves a stale sprite pixel at the
+       old dock position when the transparent window resizes. */
+  }
+  #pet img {
+    width: 88px; height: 88px; object-fit: contain;
+    display: block; pointer-events: none;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+  }
+  /* Idle life: a slow breath and a gentle tilt. Gesture-driven motion overrides
+     these with an inline transform, so an interaction always interrupts them. */
+  #pet.idle .sprite { animation: breathe 3.6s ease-in-out infinite; }
+  #pet.focused .sprite { animation: tilt 1.6s ease-in-out infinite; }
+  #pet.sleepy .sprite { animation: breathe 5.6s ease-in-out infinite; filter: none; }
+  #pet.sad .sprite { animation: breathe 4s ease-in-out infinite; transform: translateY(2px); }
+  .sprite { display: block; }
+  @keyframes breathe {
+    0%, 100% { transform: translateY(0) scale(1); }
+    50% { transform: translateY(-3px) scale(1.03); }
+  }
+
+  /* The badge appears ONLY while there is something to look at. An idle lobster
+     is a clean lobster — no permanent zero on a decorative desktop companion.
+     It lives inside #petAnchor, so it tracks the mascot at any window size. */
+  #badge {
+    position: absolute; left: 68px; top: 0;
+    min-width: 22px; height: 22px; padding: 0 6px;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    border-radius: 999px;
+    background: var(--bg); color: var(--text);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .12) inset, 0 4px 12px rgba(0, 0, 0, .28);
+    font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums;
+    opacity: 0; transform: scale(0.6);
+    transition: opacity .18s ease, transform .28s cubic-bezier(.2, .9, .25, 1.2);
+    pointer-events: none;
+  }
+  #badge.show { opacity: 1; transform: scale(1); }
+  #badge .dot { width: 7px; height: 7px; border-radius: 50%; }
+  #badge .dot.running { background: var(--running); }
+  #badge .dot.pending { background: var(--pending); }
+  #badge .dot.unread { background: var(--unread); }
+
+  /* The hover sheet grows upward from the mascot (anchored at the bottom edge)
+     and materialises blur+scale together, so it reads as a piece of glass
+     arriving, not a plain fade. It exits along the same path it entered. */
+  #sheet {
+    position: absolute; bottom: 100px; left: 50%; margin-left: -148px;
+    width: 296px; padding: 14px;
+    /* Hard cap: the window reserves at most 322px for the sheet. Capping here
+       makes offsetHeight === rendered height, so measureSheetH is always exact
+       and the panel can never overflow onto the mascot. Panes scroll inside. */
+    max-height: 322px; overflow: hidden;
+    border-radius: 16px;
+    background: var(--panel); color: var(--text);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .1) inset, 0 12px 32px rgba(0, 0, 0, .34);
+    transform-origin: 50% 0%;
+    opacity: 0; pointer-events: none;
+    will-change: transform, opacity;
+  }
+  #sheet .head {
+    display: flex; align-items: center; gap: 8px;
+    margin: 0 2px 10px;
+  }
+  #sheet .head b { color: var(--text); font-weight: 700; font-size: 14px; letter-spacing: -.01em; }
+  #sheet .head .mood {
+    font-size: 11px; font-weight: 600; color: var(--accent);
+    padding: 2px 8px; border-radius: 999px; background: rgba(254,128,25,.14);
+  }
+  #sheet .head .hint {
+    margin-left: auto; font-size: 10px; color: var(--muted);
+    text-align: right; line-height: 1.35; max-width: 130px;
+  }
+
+  /* Tamagotchi stats are always visible: an XP bar with real numbers and an
+     energy bar make every pat/feed produce a visible change. */
+  #stats { display: flex; flex-direction: column; gap: 6px; margin: 0 2px 10px; }
+  .stat { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+  .stat .lbl { flex: 0 0 34px; letter-spacing: .01em; white-space: nowrap; }
+  .stat .track { flex: 1 1 auto; height: 6px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; }
+  .stat .track > i { display: block; height: 100%; border-radius: inherit; transition: width .35s cubic-bezier(.2,.9,.25,1); }
+  .stat.xp .track > i { background: linear-gradient(90deg, #ff9a3c, #ffbe6b); }
+  .stat.energy .track > i { background: linear-gradient(90deg, #35c05e, #7fe0a0); }
+  .stat .val { flex: 0 0 auto; min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+
+  /* Bound the session list so the sheet can never grow past the window's
+     reserved height. Without this, many sessions made the panel ~398px tall
+     while the window reserved at most 322px, so it overflowed onto the pet. */
+  #sessions { display: flex; flex-direction: column; gap: 4px; max-height: 132px; overflow-y: auto; }
+  .srow {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 8px; border-radius: 10px; cursor: pointer;
+    background: rgba(255, 255, 255, .04);
+    transition: background .12s ease;
+  }
+  .srow:hover { background: rgba(255, 255, 255, .1); }
+  .srow .mark { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; }
+  .srow .mark.running { background: var(--running); }
+  .srow .mark.pending { background: var(--pending); }
+  .srow .txt { min-width: 0; flex: 1 1 auto; }
+  .srow .title {
+    font-size: 12px; font-weight: 600; line-height: 1.25;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .srow .preview {
+    font-size: 11px; color: var(--muted); line-height: 1.3;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #noSessions { font-size: 12px; color: var(--muted); padding: 12px 8px; text-align: center; }
+  #noSessions[hidden] { display: none; }
+
+  /* Feedback fires on the causal event: a pat or a feed makes the whole mascot
+     reply with a quick squash-and-rise, so the action is unmistakably received. */
+  #pet.react .sprite { animation: react .5s cubic-bezier(.2,.9,.25,1.35); }
+  @keyframes react {
+    0% { transform: translateY(0) scale(1); }
+    28% { transform: translateY(5px) scale(.9, 1.08); }
+    60% { transform: translateY(-9px) scale(1.06, .96); }
+    100% { transform: translateY(0) scale(1); }
+  }
+  /* Hearts / sparkles rise from the pet on interaction, purely compositor-driven. */
+  .particle {
+    position: absolute; left: 40px; top: 30px;
+    font-size: 18px; line-height: 1; pointer-events: none;
+    animation: rise .95s cubic-bezier(.2,.7,.3,1) forwards;
+  }
+  @keyframes rise {
+    0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+    20% { opacity: 1; }
+    100% { opacity: 0; transform: translate(var(--dx, 0), -58px) scale(1.15); }
+  }
+  #toast {
+    position: absolute; left: 50%; bottom: 106px; transform: translateX(-50%);
+    padding: 5px 12px; border-radius: 999px; white-space: nowrap;
+    background: var(--bg); color: var(--text);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.14) inset, 0 6px 18px rgba(0,0,0,.3);
+    font-size: 13px; font-weight: 650;
+    opacity: 0; pointer-events: none; z-index: 5;
+  }
+  #toast.show { animation: toast 1.4s ease forwards; }
+  #toast.level { color: #ffd479; font-size: 14px; }
+  @keyframes toast {
+    0% { opacity: 0; transform: translate(-50%, 6px); }
+    16%, 72% { opacity: 1; transform: translate(-50%, 0); }
+    100% { opacity: 0; transform: translate(-50%, -10px); }
+  }
+
+  /* Speech balloon: a comic pop above the mascot, driven by the same IPC toast
+     event but with a snappier in/out so quick pats each read as a reply. */
+  #speech {
+    position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%) scale(.7);
+    max-width: 180px; padding: 6px 12px; border-radius: 12px 12px 12px 3px;
+    background: var(--bg); color: var(--text);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: 0 0 0 1px rgba(255,255,255,.14) inset, 0 6px 18px rgba(0,0,0,.3);
+    font-size: 12px; font-weight: 600; line-height: 1.3; text-align: center;
+    opacity: 0; pointer-events: none; z-index: 6;
+  }
+  #speech.show { animation: speech 1.8s cubic-bezier(.2,.9,.25,1.2) forwards; }
+  @keyframes speech {
+    0% { opacity: 0; transform: translateX(-50%) scale(.7) translateY(6px); }
+    12% { opacity: 1; transform: translateX(-50%) scale(1.04) translateY(0); }
+    20% { transform: translateX(-50%) scale(1) translateY(0); }
+    78% { opacity: 1; }
+    100% { opacity: 0; transform: translateX(-50%) scale(.96) translateY(-8px); }
+  }
+  /* The sprite leans a few degrees toward the cursor while the sheet is open —
+     a subtle "looking at you" cue without painting fake eyes over the artwork.
+     Idle breathing lives on .sprite, so gaze uses the outer #pet transform. */
+  #pet.gaze #gazeWrap { transform: translate(var(--gx, 0px), var(--gy, 0px)) rotate(var(--gr, 0deg)); }
+  #gazeWrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    transition: transform .22s cubic-bezier(.2,.9,.25,1.2); pointer-events: none; }
+  #pet.claw .sprite { animation: claw .45s ease; }
+  @keyframes claw {
+    0%, 100% { transform: rotate(0); }
+    35% { transform: rotate(-9deg) scale(1.03); }
+    70% { transform: rotate(7deg); }
+  }
+  #pet.body .sprite { animation: giggle .5s ease; }
+  @keyframes giggle {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    25% { transform: translateX(-3px) rotate(-4deg); }
+    60% { transform: translateX(3px) rotate(4deg); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #pet.idle .sprite, #pet.focused .sprite, #pet.react .sprite { animation: none; }
+    #badge { transition: opacity .15s linear; transform: none; }
+    .particle { animation: none; display: none; }
+    #toast.show { animation: none; opacity: 1; }
+    #speech.show { animation: none; opacity: 1; }
+    #gazeWrap { transition: none; }
+    #pet.claw .sprite, #pet.body .sprite { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="toast"></div>
+  <div id="speech"></div>
+  <div id="petAnchor">
+    <div id="pet"><div id="gazeWrap"><span class="sprite"><img alt="" id="sprite"></span></div></div>
+    <div id="badge"><span class="dot" id="bdot"></span><span id="bnum">0</span></div>
+  </div>
+  <div id="sheet">
+    <div class="head"><b id="lvl">Level 1</b><span class="mood" id="mood"></span><span class="hint" id="hint">Click to pet</span></div>
+    <div id="stats">
+      <div class="stat xp"><span class="lbl" id="xpLbl">XP</span><span class="track"><i id="xpbar"></i></span><span class="val" id="xpVal">0/100</span></div>
+      <div class="stat energy"><span class="lbl" id="energyLbl">Energy</span><span class="track"><i id="energybar"></i></span><span class="val" id="energyVal">80</span></div>
+    </div>
+    <div id="sessions"></div>
+    <div id="noSessions" hidden>No active sessions right now</div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var host = window.PetHost || {};
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    pet: $('pet'), sprite: $('sprite'), badge: $('badge'), bdot: $('bdot'), bnum: $('bnum'),
+    xpbar: $('xpbar'), sheet: $('sheet'), sessions: $('sessions'),
+    noSessions: $('noSessions'), lvl: $('lvl'), hint: $('hint'), toast: $('toast'),
+    speech: $('speech'), gazeWrap: $('gazeWrap'),
+    mood: $('mood'), xpVal: $('xpVal'), energybar: $('energybar'), energyVal: $('energyVal'),
+    mood: $('mood'), xpVal: $('xpVal'), energybar: $('energybar'), energyVal: $('energyVal'),
+    xpLbl: $('xpLbl'), energyLbl: $('energyLbl'),
+  };
+
+  var state = { stats: { running: 0, pending: 0, unread: 0 }, mood: 'happy', level: 1, xpProgress: 0, sessions: [], imageUrl: '' };
+  var labels = {};
+  var expanded = false;
+  var hover = false;
+  var sheetValue = 0;   // current presentation value (0..1)
+  var sheetTarget = 0;
+  var sheetVel = 0;
+  var raf = 0;
+  var lastLayoutSeq = 0;
+  var sheetWantedH = 152;
+  var layoutChangedAt = 0;
+
+  // A critically damped spring, integrated from the CURRENT value. Retargeting
+  // mid-flight just changes `sheetTarget`, so hover can reverse without a jump.
+  function tick() {
+    var k = 180, d = 24; // ~damping 1.0, response ~0.3
+    var dt = 1 / 60;
+    var a = k * (sheetTarget - sheetValue) - d * sheetVel;
+    sheetVel += a * dt;
+    sheetValue += sheetVel * dt;
+    if (Math.abs(sheetTarget - sheetValue) < 0.001 && Math.abs(sheetVel) < 0.01) {
+      sheetValue = sheetTarget; sheetVel = 0;
+      applySheet(sheetValue);
+      raf = 0;
+      return;
+    }
+    applySheet(sheetValue);
+    raf = requestAnimationFrame(tick);
+  }
+  function applySheet(v) {
+    // Scale + blur + opacity together: the surface materialises, not fades.
+    // Scale about the DOCKED edge only; no translateY, so even a spring that is
+    // mid-flight never displaces the sheet away from the mascot.
+    els.sheet.style.opacity = String(v);
+    els.sheet.style.transform = 'scale(' + (0.9 + 0.1 * v) + ')';
+    els.sheet.style.pointerEvents = v > 0.5 ? 'auto' : 'none';
+  }
+  var pendingLayout = null;
+  function applyLayout(layout) {
+    if (!layout) return;
+    // A late collapsed layout from a drag can otherwise land AFTER the expanded
+    // one and dock the pet at (4,4) while the sheet stays visible — the mascot
+    // ends up painted over the panel. Drop out-of-order layouts.
+    if (typeof layout.seq === 'number') {
+      if (layout.seq <= lastLayoutSeq) { return; }
+      lastLayoutSeq = layout.seq;
+    }
+    // RACE: the layout IPC can arrive before the window's resize event. If we
+    // dock the pet to the expanded offset (e.g. x=109) while innerWidth is still
+    // 104, the sprite is painted OUTSIDE the window and blinks out for a frame.
+    // Hold the expanded layout until the window actually grew (resize handler
+    // below flushes it). Collapsed layouts are always safe to apply at once.
+    if (layout.side !== 'collapsed' && innerWidth <= 150) {
+      pendingLayout = layout;
+      return;
+    }
+    applyLayoutNow(layout);
+  }
+  function applyLayoutNow(layout) {
+    layoutChangedAt = Date.now();
+    var pet = $('petAnchor');
+    var sheet = els.sheet;
+    // The main process picks the corner whose screen position is invariant while
+    // the window grows away from it. Use THAT value, not a re-guess here, so the
+    // CSS anchor and the window geometry always agree to the pixel.
+    var anchor = layout.anchor || (layout.side === 'collapsed' ? 'lb' : 'lb');
+    pet.setAttribute('data-anchor', anchor);
+    // Only set pixel left/top while collapsed so the initial 104px window docks
+    // at (4,4). In expanded layouts leave positioning to CSS so resize can move
+    // the sprite synchronously.
+    if (layout.side === 'collapsed') {
+      pet.style.left = layout.pet.x + 'px';
+      pet.style.top = layout.pet.y + 'px';
+      pet.style.bottom = 'auto';
+      pet.style.right = 'auto';
+    } else {
+      pet.style.left = '';
+      pet.style.top = '';
+      pet.style.bottom = '';
+      pet.style.right = '';
+    }
+    sheet.style.left = layout.sheet.left + 'px';
+    sheet.style.top = layout.sheet.top + 'px';
+    sheet.style.bottom = 'auto';
+    sheet.style.marginLeft = '0px';
+    if (layout.side === 'collapsed') {
+      // Visual-only collapse while a drag is in flight. The hover boolean is
+      // driven solely by pet:hover from the main process; don't touch it here
+      // or the two sources diverge and the sheet gets out of sync.
+      sheetTarget = 0; sheetValue = 0; sheetVel = 0;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      sheet.style.display = 'none';
+      applySheet(0);
+      return;
+    }
+    sheet.style.display = '';
+    if (layout.sheet.width > 0) sheet.style.width = layout.sheet.width + 'px';
+    // Let the sheet size to its CONTENT. A fixed tall height left a big empty
+    // box when there were no sessions. The window is sized from the measured
+    // content height in setExpanded(), so reserving extra space is unnecessary.
+    sheet.style.height = '';
+    // The expanded layout arrives AFTER the main process actually resized the
+    // window — this is the authoritative "window is big now" signal. Reveal the
+    // sheet here (set target=1). Revealing in setExpanded() alone raced the
+    // resize and could leave opacity 0 on a window that was already expanded.
+    if (expanded) revealSheet();
+    // The entrance spring always grows toward the mascot's centre, whichever
+    // side the sheet opened on.
+    sheet.style.transformOrigin = layout.side === 'left' ? '100% 50%'
+      : layout.side === 'right' ? '0% 50%'
+      : layout.side === 'bottom' ? '50% 0%' : '50% 100%';
+  }
+
+  function measureSheetH() {
+    var sheet = els.sheet;
+    sheet.style.height = '';
+    var wasHidden = sheet.style.display === 'none';
+    if (wasHidden) sheet.style.display = '';
+    var h = Math.max(96, Math.min(322, sheet.offsetHeight || 152));
+    if (wasHidden) sheet.style.display = 'none';
+    return h;
+  }
+
+  function setExpanded(on) {
+    expanded = on;
+    if (!on) {
+      sheetTarget = 0;
+      if (!raf) raf = requestAnimationFrame(tick);
+      sheet.style.display = 'none';
+      // Keep retrying the shrink: a resize during drag/settle is refused, and
+      // leaving the window expanded with a hidden sheet is harmless but stale.
+      var tries = 0;
+      (function shrink() {
+        if (expanded || tries++ > 20) return;
+        host.resize(104, 104).then(function (ok) {
+          if (!expanded && ok === false) setTimeout(shrink, 80);
+        });
+      })();
+      return;
+    }
+    // The window size is the single source of truth for sheet visibility:
+    // request growth and let the resize handler reveal the sheet ONLY once the
+    // window is actually large. A refused resize (drag/settle) leaves the
+    // window at 104px, so no sheet is painted over the mascot. No promises,
+    // retries or races — just observe the authoritative window geometry.
+    // Measure the sheet while it is laid out. A display:none sheet has
+    // offsetHeight 0 — the old `|| 152` fallback under-reserved the window while
+    // the visible content grew to ~216px, so the sheet overflowed onto the
+    // mascot. Show it invisible just for the measurement.
+    sheetWantedH = measureSheetH();
+    if (typeof host.resize === 'function') void host.resize(306, sheetWantedH);
+    // Polling fallback: the window.resize event and the expanded layout can
+    // both race/be missed on the first hover after a drag. Watch the actual
+    // window size and reveal as soon as it really grew. This can never paint
+    // the sheet over a still-collapsed (<=150px) window, so no overlap.
+    var tries = 0;
+    (function waitBig() {
+      if (!expanded || tries++ > 40) return;
+      if (innerWidth > 150) revealSheet();
+      else setTimeout(waitBig, 50);
+    })();
+  }
+  function revealSheet() {
+    if (!expanded) return;
+    sheet.style.display = '';
+    sheetTarget = 1;
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  // Fires whenever the main process setBounds() the window. This is the signal
+  // that a requested resize actually took effect.
+  window.addEventListener('resize', function () {
+    // Flush a layout that arrived before the window actually grew, now that
+    // innerWidth reflects the real size — the pet can be docked safely.
+    if (pendingLayout && innerWidth > 150) {
+      var l = pendingLayout; pendingLayout = null; applyLayoutNow(l);
+    }
+    if (expanded && innerWidth > 150) revealSheet();
+    else if (!expanded || innerWidth <= 150) {
+      sheetTarget = 0;
+      if (!raf) raf = requestAnimationFrame(tick);
+    }
+  });
+
+  function renderSessions(rows) {
+    els.sessions.textContent = '';
+    var list = rows || [];
+    els.noSessions.hidden = list.length > 0;
+    list.forEach(function (s) {
+      var row = document.createElement('div');
+      row.className = 'srow';
+      var mark = document.createElement('span');
+      mark.className = 'mark ' + (s.pending ? 'pending' : 'running');
+      var txt = document.createElement('span');
+      txt.className = 'txt';
+      var title = document.createElement('div');
+      title.className = 'title';
+      title.textContent = s.title || s.id;
+      var prev = document.createElement('div');
+      prev.className = 'preview';
+      prev.textContent = s.preview || s.backend || '';
+      txt.appendChild(title); txt.appendChild(prev);
+      row.appendChild(mark); row.appendChild(txt);
+      row.addEventListener('click', function () {
+        if (typeof host.openSession === 'function') host.openSession(s.id);
+      });
+      els.sessions.appendChild(row);
+    });
+  }
+
+  function hexToRgba(color, alpha) {
+    if (typeof color !== 'string') return null;
+    var m = /^#([0-9a-f]{3,8})$/i.exec(color.trim());
+    if (!m) return null;
+    var h = m[1];
+    if (h.length === 3 || h.length === 4) h = h.split('').map(function (x) { return x + x; }).join('');
+    return 'rgba(' + parseInt(h.slice(0, 2), 16) + ',' + parseInt(h.slice(2, 4), 16) +
+           ',' + parseInt(h.slice(4, 6), 16) + ',' + alpha + ')';
+  }
+
+  function apply(s) {
+    if (!s) return;
+    state = s;
+    var root = document.documentElement.style;
+    var c = s.colors || {};
+    // System chrome follows the app theme; the pet's own brand orange stays put.
+    if (c.text) root.setProperty('--text', c.text);
+    if (c.textSecondary) root.setProperty('--muted', c.textSecondary);
+    if (c.bg) root.setProperty('--bg', hexToRgba(c.bg, 0.82) || 'rgba(28, 30, 36, 0.82)');
+    if (c.bg) root.setProperty('--panel', hexToRgba(c.bg, 0.72) || 'rgba(30, 32, 39, 0.72)');
+    var st = s.stats || {};
+    var mood = s.mood || 'happy';
+    els.pet.className = mood;
+    if (s.imageUrl && els.sprite.getAttribute('src') !== s.imageUrl) {
+      els.sprite.setAttribute('src', s.imageUrl);
+    }
+    var n = { running: st.running | 0, pending: st.pending | 0, unread: st.unread | 0 };
+    els.badge.classList.toggle('show', s.showBadge === true);
+    if (n.pending > 0) { els.bdot.className = 'dot pending'; els.bnum.textContent = n.pending; }
+    else if (n.running > 0) { els.bdot.className = 'dot running'; els.bnum.textContent = n.running; }
+    else { els.bdot.className = 'dot unread'; els.bnum.textContent = n.unread; }
+    // Tamagotchi stats — always live, so every interaction has a visible effect.
+    var level = s.level | 0;
+    var energy = Math.max(0, Math.min(100, s.energy | 0));
+    els.lvl.textContent = (labels.level || 'Level') + ' ' + level;
+    els.mood.textContent = labels['mood' + mood.charAt(0).toUpperCase() + mood.slice(1)] || '';
+    els.xpbar.style.width = Math.round((s.xpProgress || 0) * 100) + '%';
+    els.xpVal.textContent = Math.round((s.xpProgress || 0) * 100) + '/100';
+    els.energybar.style.width = energy + '%';
+    els.energyVal.textContent = energy + '%';
+    els.xpLbl.textContent = labels.level ? labels.level + '·XP' : 'XP';
+    els.energyLbl.textContent = labels.energy || 'Energy';
+    if (labels.scratchHint) els.hint.textContent = labels.scratchHint;
+    if (labels.noSessions) els.noSessions.textContent = labels.noSessions;
+    renderSessions(s.sessions);
+    document.documentElement.lang = s.lang === 'en' ? 'en' : 'zh';
+    // Session/pane content changes the sheet's height. While expanded the window
+    // must track it or a taller panel overflows onto the mascot. Debounce so a
+    // burst of state pushes causes one resize.
+    if (expanded) {
+      clearTimeout(applyResizeTimer);
+      applyResizeTimer = setTimeout(function () {
+        if (!expanded) return;
+        var h = measureSheetH();
+        if (Math.abs(h - sheetWantedH) >= 2 && typeof host.resize === 'function') {
+          sheetWantedH = h;
+          void host.resize(306, h);
+        }
+      }, 60);
+    }
+  }
+  var applyResizeTimer = 0;
+
+  function playReaction(kind) {
+    // Restart the squash-and-rise even on rapid repeated pats.
+    els.pet.classList.remove('react');
+    void els.pet.offsetWidth;
+    els.pet.classList.add('react');
+    var chars = kind === 'feed' ? ['❤', '✦', '❤']
+      : kind === 'level' ? ['✦', '★', '✦'] : ['♥', '✦'];
+    chars.forEach(function (ch, i) {
+      var p = document.createElement('span');
+      p.className = 'particle';
+      p.textContent = ch;
+      p.style.setProperty('--dx', (i - 1) * 22 + 'px');
+      p.style.animationDelay = (i * 70) + 'ms';
+      $('petAnchor').appendChild(p);
+      setTimeout(function () { if (p.parentNode) p.parentNode.removeChild(p); }, 1200);
+    });
+  }
+
+  function toast(event) {
+    var text = typeof event === 'string' ? event : (event && event.text);
+    if (!text) return;
+    var kind = (event && event.kind) || 'pet';
+    var part = (event && event.part) || '';
+    els.toast.textContent = text;
+    els.toast.classList.toggle('level', kind === 'level');
+    els.toast.classList.remove('show');
+    void els.toast.offsetWidth; // restart the animation
+    els.toast.classList.add('show');
+    // The speech balloon carries personality lines; the floating toast keeps the
+    // hard numbers. Same event, two surfaces, one causal reaction.
+    els.speech.textContent = text;
+    els.speech.classList.remove('show');
+    void els.speech.offsetWidth;
+    els.speech.classList.add('show');
+    clearTimeout(els.speech._timer);
+    els.speech._timer = setTimeout(function () { els.speech.classList.remove('show'); }, 1800);
+    // Part-specific body language (claw snip / tickle) layered on the base squash.
+    els.pet.classList.remove('claw', 'body');
+    if (part === 'claw' || part === 'body') {
+      void els.pet.offsetWidth;
+      els.pet.classList.add(part);
+      setTimeout(function () { els.pet.classList.remove(part); }, 520);
+    }
+    playReaction(kind);
+  }
+  if (typeof host.onState === 'function') {
+    host.onState(apply);
+    host.onLabels(function (l) { labels = l || {}; });
+    host.onToast(toast);
+    if (typeof host.onLayout === 'function') host.onLayout(applyLayout);
+    // The main process sends this BEFORE growing the window, while it is still
+    // 104px. Switching the CSS corner at that moment is invisible (all corners
+    // dock the sprite at 4,4), but it makes the sprite re-dock on the exact frame
+    // setBounds grows the window — eliminating the old 17ms blink.
+    if (typeof host.onPrepare === 'function') host.onPrepare(function (anchor) {
+      $('petAnchor').setAttribute('data-anchor', anchor);
+    });
+    if (typeof host.onGaze === 'function') host.onGaze(function (g) {
+      var x = (g && g.x) || 0, y = (g && g.y) || 0;
+      var idle = Math.abs(x) < 0.08 && Math.abs(y) < 0.08;
+      els.pet.classList.toggle('gaze', !idle);
+      els.gazeWrap.style.setProperty('--gx', (x * 4).toFixed(1) + 'px');
+      els.gazeWrap.style.setProperty('--gy', (y * 3).toFixed(1) + 'px');
+      els.gazeWrap.style.setProperty('--gr', (x * 5).toFixed(1) + 'deg');
+    });
+    if (typeof host.onHover === 'function') host.onHover(function (inside) {
+      hover = inside;
+      var visuallyOpen = els.sheet.style.display !== 'none';
+      if (inside && !visuallyOpen) setExpanded(true);
+      else if (!inside && visuallyOpen) setExpanded(false);
+    });
+    host.ready();
+  }
+
+  // Press feedback lands on pointer-down, not on release. The main process owns
+  // drag/click classification; these transforms are the immediate local response.
+  var pressed = false;
+  function releasePress() {
+    if (!pressed) return;
+    pressed = false;
+    els.pet.style.transform = '';
+  }
+  els.pet.addEventListener('pointerdown', function (e) {
+    if (e.button !== 0) return;
+    pressed = true;
+    els.pet.style.transform = 'scale(0.94)';
+    try { els.pet.setPointerCapture(e.pointerId); } catch (err) { /* unsupported */ }
+    if (typeof host.dragStart === 'function') host.dragStart(e.clientX, e.clientY);
+  });
+  function endGesture() {
+    releasePress();
+    if (typeof host.dragEnd === 'function') host.dragEnd();
+  }
+  els.pet.addEventListener('pointerup', endGesture);
+  els.pet.addEventListener('pointercancel', endGesture);
+  els.pet.addEventListener('lostpointercapture', endGesture);
+  window.addEventListener('mouseup', endGesture);
+  window.addEventListener('blur', endGesture);
+  els.pet.addEventListener('dblclick', function () {
+    if (typeof host.activate === 'function') host.activate();
+  });
+  document.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
+    if (typeof host.context === 'function') host.context();
+  });
+})();
+</script>
+</body>
+</html>

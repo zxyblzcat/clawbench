@@ -20,7 +20,7 @@ function readRepoFile(rel: string): string {
 }
 
 const WINDOW = 'desktop/src/main/window.ts'
-const FLOATING = 'desktop/src/main/floating.ts'
+const FLOATING = 'desktop/src/main/pet.ts'
 const STORE = 'desktop/src/main/store.ts'
 const BRIDGE = 'desktop/src/main/bridge.ts'
 const PRELOAD = 'desktop/src/preload/index.ts'
@@ -80,15 +80,15 @@ describe('the tray exists for "minimize to tray" alone', () => {
     // whose close behaviour is "minimize to tray" the moment they turned the
     // capsule off.
     const src = readRepoFile(FLOATING)
-    const enable = src.match(/export function applyFloatingEnabled[\s\S]*?\n\}/)
-    expect(enable, 'applyFloatingEnabled not found').not.toBeNull()
+    const enable = src.match(/export function applyPetEnabled[\s\S]*?record\('I', TAG/)
+    expect(enable, 'applyPetEnabled not found').not.toBeNull()
     expect(enable![0]).toContain('if (!trayWanted()) destroyTray()')
   })
 
   it('startup creates the icon before the first close can need it', () => {
     const src = readRepoFile(FLOATING)
-    const init = src.match(/export function initFloating\(\): void \{([\s\S]*?)\n\}/)
-    expect(init, 'initFloating not found').not.toBeNull()
+    const init = src.match(/export function initPet\(\): void \{([\s\S]*?)\n\}/)
+    expect(init, 'initPet not found').not.toBeNull()
     expect(init![1], 'close-to-tray must have an icon from the start').toContain('closeActionNeedsTray()')
   })
 

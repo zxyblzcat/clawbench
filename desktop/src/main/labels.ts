@@ -318,3 +318,68 @@ export function floatingCapsuleLabels(locale: string): FloatingCapsuleLabels {
     hint: 'Click to show or hide the window, right-click for more',
   }
 }
+
+/** Strings for the always-on-top crab pet (context menu + tray + hover panel). */
+export interface CrabPetLabels {
+  openMain: string
+  hideMain: string
+  feed: string
+  changeImage: string
+  resetPosition: string
+  hide: string
+  disable: string
+  quit: string
+  stopServer: string
+  /** Counter words for the tray tooltip — same semantics as the old capsule. */
+  running: string
+  pending: string
+  unread: string
+  idle: string
+  level: string
+  energy: string
+  noSessions: string
+  scratchHint: string
+  /** Floating feedback shown when the pet is petted or fed. */
+  petReaction: string
+  feedReaction: string
+  levelUp: string
+  touchHead: string
+  touchClaw: string
+  touchBody: string
+  /** Mood words rendered in the hover panel. */
+  moodHappy: string
+  moodFocused: string
+  moodSleepy: string
+  moodSad: string
+  /** Distinct from `openMain`, which opens the MAIN window. */
+  showPet: string
+}
+
+export function crabPetLabels(locale: string): CrabPetLabels {
+  if (normalizeNativeLanguage(locale) === 'zh') {
+    return {
+      openMain: '打开主界面', hideMain: '隐藏主界面', feed: '喂一口',
+      changeImage: '更换形象…', resetPosition: '重置位置', hide: '暂时隐藏', disable: '关闭桌面宠物',
+      quit: '退出 ClawBench', stopServer: '停止本机服务',
+      running: '执行中', pending: '待审批', unread: '未读', idle: '空闲',
+      level: '等级', energy: '活力', noSessions: '暂时没有进行中的会话',
+      scratchHint: '点一下摸摸宠物 · 拖着走 · 双击回主界面',
+      petReaction: '摸摸头 ♥', feedReaction: '好吃！+能量', levelUp: '升级啦！',
+      touchHead: '头很舒服～ ♥', touchClaw: '钳子夹住你了！', touchBody: '嘿嘿，痒痒的～',
+      moodHappy: '开心', moodFocused: '专注中', moodSleepy: '困了', moodSad: '有点饿',
+      showPet: '显示桌面宠物',
+    }
+  }
+  return {
+    openMain: 'Open main window', hideMain: 'Hide main window', feed: 'Feed',
+    changeImage: 'Change image…', resetPosition: 'Reset position', hide: 'Hide for now', disable: 'Turn off desktop pet',
+    quit: 'Quit ClawBench', stopServer: 'Stop the built-in server',
+    running: 'Running', pending: 'Pending', unread: 'Unread', idle: 'Idle',
+    level: 'Level', energy: 'Energy', noSessions: 'No active sessions right now',
+    scratchHint: 'Click to pet · drag to move · double-click for the app',
+    petReaction: 'Head pat ♥', feedReaction: 'Yum! +Energy', levelUp: 'Level up!',
+    touchHead: 'That feels nice~ ♥', touchClaw: 'Snipped you!', touchBody: 'Hehe, ticklish~',
+    moodHappy: 'Happy', moodFocused: 'Focused', moodSleepy: 'Sleepy', moodSad: 'A bit hungry',
+    showPet: 'Show desktop pet',
+  }
+}

@@ -40,6 +40,31 @@ func TestVerifyAcceptsValidEnvelope(t *testing.T) {
 	}
 }
 
+// TestVerifyAcceptsSignatureFromShell pins the reverse direction of the
+// cross-language contract: a signature produced by the Electron shell (raw
+// 32-byte public key, canonical JSON) must verify on the Go server.
+func TestVerifyAcceptsSignatureFromShell(t *testing.T) {
+	e := Envelope{
+		Version:   1,
+		From:      "js@x",
+		To:        "go@y",
+		Type:      "note",
+		Payload:   json.RawMessage(`{"text":"hello"}`),
+		TS:        1700000000000,
+		Nonce:     "js1",
+		Sig:       "b/YYYUBBTG1jbnHh+Th+qhP5zaa/l/KoCLl5xFj/b2MhpNsr9MsxbuYrTHaJqYmtIerAZIAqNH8cPkev/DJuBQ==",
+		PublicKey: "Szi0MGq3ukjNV+WVWQ/jddbTtUc6P/5MMJynpcUFNXI=",
+	}
+	if err := Verify(e, time.UnixMilli(1700000000000)); err != nil {
+		t.Fatalf("shell signature rejected: %v", err)
+	}
+	tampered := e
+	tampered.Nonce = "js2"
+	if err := Verify(tampered, time.UnixMilli(1700000000000)); err == nil {
+		t.Fatal("tampered shell signature accepted")
+	}
+}
+
 func TestVerifyRejectsTampering(t *testing.T) {
 	e, _ := signedEnvelope(t, time.Now().UnixMilli())
 	e.Payload = json.RawMessage(`{"emoji":"evil"}`)

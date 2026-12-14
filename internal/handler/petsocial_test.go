@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"clawbench/internal/dbschema"
+	"clawbench/internal/model"
 	"clawbench/internal/petsocial"
 	"clawbench/internal/store"
 
@@ -121,4 +123,59 @@ func TestPetMailRejectsUnknownType(t *testing.T) {
 	petMailFixture(t)
 	e, _ := petEnvelope(t, "a@x", "b@y", "arbitrary", "n1")
 	assert.Equal(t, http.StatusBadRequest, postPetMail(t, e).Code)
+}
+
+// TestPetMailRoutesGoThroughRealMux pins the public/authenticated split at the
+// routing layer: anonymous POST is accepted, anonymous GET is rejected, cookie
+// GET succeeds, and `since` filters already-seen messages.
+func TestPetMailRoutesGoThroughRealMux(t *testing.T) {
+	petMailFixture(t)
+	origToken, origCookie := model.SessionToken, model.CookieToken
+	model.SessionToken, model.CookieToken = "secret", ""
+	t.Cleanup(func() { model.SessionToken, model.CookieToken = origToken, origCookie })
+
+	mux := http.NewServeMux()
+	RegisterRoutes(mux)
+
+	e, _ := petEnvelope(t, "a@x", "b@y", "like", "route-n1")
+	body, _ := json.Marshal(e)
+	post := httptest.NewRequest(http.MethodPost, "/api/pet/mail", strings.NewReader(string(body)))
+	postRec := httptest.NewRecorder()
+	mux.ServeHTTP(postRec, post)
+	require.Equal(t, http.StatusOK, postRec.Code, postRec.Body.String())
+
+	// Anonymous GET is blocked by the route wrapper's auth.
+	anon := httptest.NewRecorder()
+	mux.ServeHTTP(anon, httptest.NewRequest(http.MethodGet, "/api/pet/inbox?handle=b%40y", nil))
+	assert.Equal(t, http.StatusUnauthorized, anon.Code)
+
+	// Cookie GET succeeds and returns the message.
+	get := httptest.NewRequest(http.MethodGet, "/api/pet/inbox?handle=b%40y", nil)
+	get.AddCookie(&http.Cookie{Name: model.ScopedCookieName(model.SessionCookie), Value: "secret"})
+	getRec := httptest.NewRecorder()
+	mux.ServeHTTP(getRec, get)
+	require.Equal(t, http.StatusOK, getRec.Code, getRec.Body.String())
+	var out struct {
+		Messages []struct {
+			ID int64 `json:"id"`
+		} `json:"messages"`
+	}
+	require.NoError(t, json.Unmarshal(getRec.Body.Bytes(), &out))
+	require.Len(t, out.Messages, 1)
+	lastID := out.Messages[0].ID
+
+	// since=lastID yields nothing new.
+	sinceRec := httptest.NewRecorder()
+	sinceReq := httptest.NewRequest(http.MethodGet,
+		"/api/pet/inbox?handle=b%40y&since="+strconv.FormatInt(lastID, 10), nil)
+	sinceReq.AddCookie(&http.Cookie{Name: model.ScopedCookieName(model.SessionCookie), Value: "secret"})
+	mux.ServeHTTP(sinceRec, sinceReq)
+	require.Equal(t, http.StatusOK, sinceRec.Code, sinceRec.Body.String())
+	var after struct {
+		Messages []struct {
+			ID int64 `json:"id"`
+		} `json:"messages"`
+	}
+	require.NoError(t, json.Unmarshal(sinceRec.Body.Bytes(), &after))
+	assert.Empty(t, after.Messages)
 }
